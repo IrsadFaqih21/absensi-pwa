@@ -90,7 +90,7 @@ code {
 .app-shell {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 16px 20px 96px;
+  padding: 16px 20px 112px;
 }
 
 /* Topbar */
@@ -161,29 +161,30 @@ code {
   color: #475569;
 }
 
-/* Bottom Icon Navigation Bar */
+/* Floating Bottom Icon Navigation Dock (stays fixed while scrolling) */
 .nav-tabs.bottom-nav {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 60;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-top: 1px solid var(--border);
-  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08);
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  justify-content: center;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  z-index: 90;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  padding: 8px;
+  margin: 0;
+  display: block;
 }
 
 .bottom-nav-inner {
   width: 100%;
-  max-width: 520px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .nav-tab {
@@ -194,7 +195,7 @@ code {
   border: 0;
   background: transparent;
   color: var(--text-muted);
-  border-radius: 12px;
+  border-radius: 14px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
@@ -211,13 +212,13 @@ code {
 }
 
 .nav-tab:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .nav-tab.active {
   background: var(--primary);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.3);
 }
 
 /* Tab Panels */
@@ -942,7 +943,7 @@ textarea {
 .toast-container {
   position: fixed;
   right: 18px;
-  bottom: 80px;
+  bottom: 94px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -992,7 +993,7 @@ textarea {
 
 @media (max-width: 640px) {
   .app-shell {
-    padding: 12px 12px 92px;
+    padding: 12px 12px 108px;
   }
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
