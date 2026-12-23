@@ -290,10 +290,10 @@ const XlsxBuilder = (() => {
    */
   function generateAttendanceWorkbook({ orgName, periodLabel, dates, employees, attendanceMap }) {
     const numDates = dates.length;
-    const totalCols = 4 + numDates + 5; // No, NIP, Nama, Jabatan + dates + H, I, S, A, % Hadir
+    const totalCols = 3 + numDates + 5; // No, Nama, Jabatan + dates + H, I, S, A, % Hadir
     const lastColLetter = colLetter(totalCols);
-    const firstDateCol = 5;
-    const lastDateCol = 4 + numDates;
+    const firstDateCol = 4;
+    const lastDateCol = 3 + numDates;
     const firstDateLetter = colLetter(firstDateCol);
     const lastDateLetter = colLetter(lastDateCol);
 
@@ -306,9 +306,8 @@ const XlsxBuilder = (() => {
     // ---- Sheet 1: Rekap_Absensi (Matrix up to 31 days) ----
     const s1Cols = [
       `<col min="1" max="1" width="5" customWidth="1"/>`,
-      `<col min="2" max="2" width="14" customWidth="1"/>`,
-      `<col min="3" max="3" width="26" customWidth="1"/>`,
-      `<col min="4" max="4" width="18" customWidth="1"/>`,
+      `<col min="2" max="2" width="28" customWidth="1"/>`,
+      `<col min="3" max="3" width="20" customWidth="1"/>`,
       `<col min="${firstDateCol}" max="${lastDateCol}" width="5.5" customWidth="1"/>`,
       `<col min="${colH}" max="${colA}" width="7.5" customWidth="1"/>`,
       `<col min="${colPct}" max="${colPct}" width="9.5" customWidth="1"/>`
@@ -336,9 +335,8 @@ const XlsxBuilder = (() => {
     // Row 4: Table Headers
     let r4Cells =
       cellStr('A4', 'No', 3) +
-      cellStr('B4', 'NIP / ID', 3) +
-      cellStr('C4', 'Nama Karyawan', 3) +
-      cellStr('D4', 'Jabatan / Divisi', 3);
+      cellStr('B4', 'Nama Karyawan', 3) +
+      cellStr('C4', 'Jabatan / Divisi', 3);
 
     const weekendFlags = [];
     dates.forEach((dStr, idx) => {
@@ -378,9 +376,8 @@ const XlsxBuilder = (() => {
       const displayName = emp.isActive ? emp.name : `${emp.name} (Arsip)`;
       let cells =
         cellNum(`A${rowNum}`, i + 1, 7) +
-        cellStr(`B${rowNum}`, emp.nip || '-', 6) +
-        cellStr(`C${rowNum}`, displayName, 5) +
-        cellStr(`D${rowNum}`, emp.role || '-', 5);
+        cellStr(`B${rowNum}`, displayName, 5) +
+        cellStr(`C${rowNum}`, emp.role || '-', 5);
 
       dates.forEach((dStr, dIdx) => {
         const rec = attendanceMap.get(`${emp.id}_${dStr}`);
@@ -428,9 +425,8 @@ const XlsxBuilder = (() => {
     const footerRow = Math.max(firstDataRow, lastDataRow + 1);
     let footerCells =
       cellStr(`A${footerRow}`, '', 14) +
-      cellStr(`B${footerRow}`, '', 14) +
-      cellStr(`C${footerRow}`, `TOTAL (${employees.length} Karyawan)`, 15) +
-      cellStr(`D${footerRow}`, '', 14);
+      cellStr(`B${footerRow}`, `TOTAL (${employees.length} Karyawan)`, 15) +
+      cellStr(`C${footerRow}`, '', 14);
 
     dates.forEach((dStr, dIdx) => {
       const colL = colLetter(firstDateCol + dIdx);
@@ -484,7 +480,7 @@ const XlsxBuilder = (() => {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetViews>
     <sheetView tabSelected="1" workbookViewId="0">
-      <pane xSplit="4" ySplit="4" topLeftCell="E5" activePane="bottomRight" state="frozen"/>
+      <pane xSplit="3" ySplit="4" topLeftCell="D5" activePane="bottomRight" state="frozen"/>
     </sheetView>
   </sheetViews>
   <sheetFormatPr defaultRowHeight="20"/>
@@ -502,17 +498,16 @@ const XlsxBuilder = (() => {
       `<col min="1" max="1" width="6" customWidth="1"/>`,
       `<col min="2" max="2" width="13" customWidth="1"/>`,
       `<col min="3" max="3" width="11" customWidth="1"/>`,
-      `<col min="4" max="4" width="14" customWidth="1"/>`,
-      `<col min="5" max="5" width="26" customWidth="1"/>`,
-      `<col min="6" max="6" width="18" customWidth="1"/>`,
-      `<col min="7" max="7" width="11" customWidth="1"/>`,
-      `<col min="8" max="8" width="12" customWidth="1"/>`,
-      `<col min="9" max="9" width="36" customWidth="1"/>`
+      `<col min="4" max="4" width="28" customWidth="1"/>`,
+      `<col min="5" max="5" width="20" customWidth="1"/>`,
+      `<col min="6" max="6" width="11" customWidth="1"/>`,
+      `<col min="7" max="7" width="12" customWidth="1"/>`,
+      `<col min="8" max="8" width="36" customWidth="1"/>`
     ].join('');
 
     const s2Rows = [];
     let s2r1 = cellStr('A1', `LOG DETAIL ABSENSI HARIAN — ${periodLabel}`, 1);
-    for (let c = 2; c <= 9; c++) s2r1 += cellStr(`${colLetter(c)}1`, '', 1);
+    for (let c = 2; c <= 8; c++) s2r1 += cellStr(`${colLetter(c)}1`, '', 1);
     s2Rows.push(`<row r="1" ht="26" customHeight="1">${s2r1}</row>`);
     s2Rows.push(`<row r="2" ht="8" customHeight="1"></row>`);
     s2Rows.push(
@@ -520,12 +515,11 @@ const XlsxBuilder = (() => {
         cellStr('A3', 'No', 3) +
         cellStr('B3', 'Tanggal', 3) +
         cellStr('C3', 'Hari', 3) +
-        cellStr('D3', 'NIP / ID', 3) +
-        cellStr('E3', 'Nama Karyawan', 3) +
-        cellStr('F3', 'Jabatan / Divisi', 3) +
-        cellStr('G3', 'Shift', 3) +
-        cellStr('H3', 'Status', 3) +
-        cellStr('I3', 'Catatan', 3) +
+        cellStr('D3', 'Nama Karyawan', 3) +
+        cellStr('E3', 'Jabatan / Divisi', 3) +
+        cellStr('F3', 'Shift', 3) +
+        cellStr('G3', 'Status', 3) +
+        cellStr('H3', 'Catatan', 3) +
       `</row>`
     );
 
@@ -546,12 +540,11 @@ const XlsxBuilder = (() => {
             cellNum(`A${rNum}`, detailIdx, 7) +
             cellStr(`B${rNum}`, dDisp, 6) +
             cellStr(`C${rNum}`, dayName, 6) +
-            cellStr(`D${rNum}`, emp.nip || '-', 6) +
-            cellStr(`E${rNum}`, emp.isActive ? emp.name : `${emp.name} (Arsip)`, 5) +
-            cellStr(`F${rNum}`, emp.role || '-', 5) +
-            cellStr(`G${rNum}`, shiftLabel, 6) +
-            cellStr(`H${rNum}`, stLabel, stStyle) +
-            cellStr(`I${rNum}`, rec.note || '', 5) +
+            cellStr(`D${rNum}`, emp.isActive ? emp.name : `${emp.name} (Arsip)`, 5) +
+            cellStr(`E${rNum}`, emp.role || '-', 5) +
+            cellStr(`F${rNum}`, shiftLabel, 6) +
+            cellStr(`G${rNum}`, stLabel, stStyle) +
+            cellStr(`H${rNum}`, rec.note || '', 5) +
           `</row>`
         );
       }
@@ -562,16 +555,15 @@ const XlsxBuilder = (() => {
         `<row r="4" ht="22" customHeight="1">` +
           cellStr('A4', 'Belum ada data absensi tercatat pada periode ini.', 5) +
           cellStr('B4', '', 5) + cellStr('C4', '', 5) + cellStr('D4', '', 5) +
-          cellStr('E4', '', 5) + cellStr('F4', '', 5) + cellStr('G4', '', 5) +
-          cellStr('H4', '', 5) + cellStr('I4', '', 5) +
+          cellStr('E4', '', 5) + cellStr('F4', '', 5) + cellStr('G4', '', 5) + cellStr('H4', '', 5) +
         `</row>`
       );
     }
 
     const s2Merges =
       detailIdx === 0
-        ? `<mergeCells count="2"><mergeCell ref="A1:I1"/><mergeCell ref="A4:I4"/></mergeCells>`
-        : `<mergeCells count="1"><mergeCell ref="A1:I1"/></mergeCells>`;
+        ? `<mergeCells count="2"><mergeCell ref="A1:H1"/><mergeCell ref="A4:H4"/></mergeCells>`
+        : `<mergeCells count="1"><mergeCell ref="A1:H1"/></mergeCells>`;
 
     const sheet2Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
