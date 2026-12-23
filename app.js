@@ -223,20 +223,45 @@
     });
   }
 
+  function getRoleGroupLabel(role) {
+    const r = String(role || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (r.includes('OPERATOR')) return 'OPERATOR';
+    if (r.includes('CLEANING') || r === 'CS' || r === 'OB') return 'CLEANING SERVICE';
+    if (r.includes('SECURITY') || r.includes('SEKURITI') || r.includes('SATPAM')) return 'SECURITY';
+    return r || 'LAINNYA';
+  }
+
   function populateEmployeeDropdown(keepSelectedId = '') {
     const activeEmps = state.employees.filter((e) => e.isActive);
     const select = $('#entry-employee');
     const prevVal = keepSelectedId !== undefined ? String(keepSelectedId) : select.value;
 
-    const options = ['<option value="">-- Pilih Karyawan --</option>'];
+    // Group options while keeping exact OPERATOR -> CLEANING SERVICE -> SECURITY order
+    const groupOrder = [];
+    const groups = new Map();
     for (const emp of activeEmps) {
-      const rec = state.dayAttendance.get(emp.id);
-      const shiftPart = rec && rec.shift ? ` • Shift ${rec.shift}` : '';
-      const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}${shiftPart}` : '';
-      const label = emp.role ? `${emp.name} (${emp.role})${stLabel}` : `${emp.name}${stLabel}`;
-      options.push(`<option value="${emp.id}">${escapeHtml(label)}</option>`);
+      const grp = getRoleGroupLabel(emp.role);
+      if (!groups.has(grp)) {
+        groups.set(grp, []);
+        groupOrder.push(grp);
+      }
+      groups.get(grp).push(emp);
     }
-    select.innerHTML = options.join('');
+
+    const parts = ['<option value="">-- Pilih Karyawan --</option>'];
+    for (const grpName of groupOrder) {
+      const emps = groups.get(grpName);
+      parts.push(`<optgroup label="${escapeHtml(grpName)}">`);
+      for (const emp of emps) {
+        const rec = state.dayAttendance.get(emp.id);
+        const shiftPart = rec && rec.shift ? ` • Shift ${rec.shift}` : '';
+        const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}${shiftPart}` : '';
+        const label = emp.role ? `${emp.name} (${emp.role})${stLabel}` : `${emp.name}${stLabel}`;
+        parts.push(`<option value="${emp.id}">${escapeHtml(label)}</option>`);
+      }
+      parts.push('</optgroup>');
+    }
+    select.innerHTML = parts.join('');
 
     if (prevVal && activeEmps.some((e) => String(e.id) === prevVal)) {
       select.value = prevVal;
