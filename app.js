@@ -233,8 +233,7 @@
       const rec = state.dayAttendance.get(emp.id);
       const shiftPart = rec && rec.shift ? ` • Shift ${rec.shift}` : '';
       const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}${shiftPart}` : '';
-      const meta = [emp.nip, emp.role].filter(Boolean).join(' • ');
-      const label = meta ? `${emp.name} (${meta})${stLabel}` : `${emp.name}${stLabel}`;
+      const label = emp.role ? `${emp.name} (${emp.role})${stLabel}` : `${emp.name}${stLabel}`;
       options.push(`<option value="${emp.id}">${escapeHtml(label)}</option>`);
     }
     select.innerHTML = options.join('');
@@ -340,7 +339,6 @@
       if (!query) return true;
       return (
         e.name.toLowerCase().includes(query) ||
-        (e.nip || '').toLowerCase().includes(query) ||
         (e.role || '').toLowerCase().includes(query)
       );
     });
@@ -363,7 +361,7 @@
         const st = rec ? rec.status : '';
         const sh = rec ? rec.shift : '';
         const note = rec ? rec.note : '';
-        const metaParts = [emp.nip, emp.role].filter(Boolean).join(' • ');
+        const metaText = emp.role || '-';
         const shiftHtml = sh
           ? `<span class="shift-badge">Shift ${escapeHtml(sh)}</span>`
           : `<span class="muted">-</span>`;
@@ -382,7 +380,7 @@
             <td>
               <div class="emp-cell">
                 <span class="emp-name">${escapeHtml(emp.name)}</span>
-                <span class="emp-meta">${escapeHtml(metaParts || 'Tanpa NIP/Jabatan')}</span>
+                <span class="emp-meta">${escapeHtml(metaText)}</span>
               </div>
             </td>
             <td>${shiftHtml}</td>
@@ -465,7 +463,6 @@
       if (!query) return true;
       return (
         e.name.toLowerCase().includes(query) ||
-        (e.nip || '').toLowerCase().includes(query) ||
         (e.role || '').toLowerCase().includes(query)
       );
     });
@@ -492,7 +489,6 @@
         return `
           <tr>
             <td>${idx + 1}</td>
-            <td>${escapeHtml(emp.nip || '-')}</td>
             <td><strong>${escapeHtml(emp.name)}</strong></td>
             <td>${escapeHtml(emp.role || '-')}</td>
             <td>${statusBadge}</td>
@@ -511,7 +507,6 @@
 
   function openEmployeeModal(emp = null) {
     $('#emp-id').value = emp ? emp.id : '';
-    $('#emp-nip').value = emp ? emp.nip : '';
     $('#emp-name').value = emp ? emp.name : '';
     $('#emp-role').value = emp ? emp.role : '';
     $('#emp-modal-title').textContent = emp ? 'Edit Karyawan' : 'Tambah Karyawan';
@@ -535,17 +530,15 @@
       // Skip obvious header row on line 0
       if (
         i === 0 &&
-        parts.some((p) => /^(nip|id|nama|name|jabatan|divisi)$/i.test(p))
+        parts.some((p) => /^(no|nama|name|jabatan|divisi)$/i.test(p))
       ) {
         continue;
       }
 
       if (parts.length === 1) {
         if (parts[0]) parsed.push({ nip: '', name: parts[0], role: '' });
-      } else if (parts.length === 2) {
-        parsed.push({ nip: parts[0], name: parts[1], role: '' });
       } else {
-        parsed.push({ nip: parts[0], name: parts[1], role: parts.slice(2).join(' ') });
+        parsed.push({ nip: '', name: parts[0], role: parts.slice(1).join(' ') });
       }
     }
     return parsed.filter((item) => item.name);
@@ -692,7 +685,6 @@
         return `
           <tr>
             <td>${idx + 1}</td>
-            <td>${escapeHtml(emp.nip || '-')}</td>
             <td><strong>${escapeHtml(labelName)}</strong></td>
             <td>${escapeHtml(emp.role || '-')}</td>
             <td class="num">${h}</td>
@@ -1026,16 +1018,15 @@
     $('#emp-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = $('#emp-id').value;
-      const nip = $('#emp-nip').value.trim();
       const name = $('#emp-name').value.trim();
       const role = $('#emp-role').value.trim();
       if (!name) return;
 
       if (id) {
-        await AbsensiDB.updateEmployee(Number(id), { nip, name, role });
+        await AbsensiDB.updateEmployee(Number(id), { name, role });
         showToast('Data karyawan diperbarui.', 'ok');
       } else {
-        await AbsensiDB.addEmployee({ nip, name, role });
+        await AbsensiDB.addEmployee({ nip: '', name, role });
         showToast(`Karyawan "${name}" ditambahkan.`, 'ok');
       }
 
