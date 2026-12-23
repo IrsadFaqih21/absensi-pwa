@@ -1,7 +1,7 @@
 {
-  "name": "Absensi Lokal — Rekap Karyawan Offline",
-  "short_name": "Absensi Lokal",
-  "description": "Aplikasi absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.",
+  "name": "AbsensiKu — SPBU 34.154.15 CIPUTAT",
+  "short_name": "AbsensiKu",
+  "description": "Aplikasi absensi karyawan SPBU 34.154.15 CIPUTAT dengan pilihan Shift 1-3, ekspor Excel (.xlsx) hingga 31 hari, dan backup lokal.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
