@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0f766e">
   <meta name="description" content="Absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.">
   <title>AbsensiKu — SPBU 34.154.15 CIPUTAT</title>
-  <link rel="manifest" href="./manifest.json?v=7">
+  <link rel="manifest" href="./manifest.json?v=8">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=7">
+  <link rel="stylesheet" href="./style.css?v=8">
 </head>
 <body>
   <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
@@ -536,7 +536,12 @@
         </div>
         <div class="field">
           <label for="emp-role">Jabatan / Divisi</label>
-          <input type="text" id="emp-role" placeholder="Contoh: Operator SPBU (opsional)" maxlength="60">
+          <input type="text" id="emp-role" list="role-presets" placeholder="Pilih: OPERATOR, CLEANING SERVICE, SECURITY" maxlength="60">
+          <datalist id="role-presets">
+            <option value="OPERATOR"></option>
+            <option value="CLEANING SERVICE"></option>
+            <option value="SECURITY"></option>
+          </datalist>
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-ghost" data-close-modal="emp-modal">Batal</button>
@@ -561,7 +566,7 @@
         </div>
         <div class="field">
           <label for="import-textarea">Atau Tempel Data di Sini</label>
-          <textarea id="import-textarea" rows="7" placeholder="Budi Santoso, Operator&#10;Siti Aminah, Kasir&#10;Andi Wijaya, Pengawas"></textarea>
+          <textarea id="import-textarea" rows="7" placeholder="Budi Santoso, OPERATOR&#10;Siti Aminah, CLEANING SERVICE&#10;Andi Wijaya, SECURITY"></textarea>
         </div>
         <p class="muted small" id="import-count-preview">0 karyawan siap diimpor</p>
         <div class="modal-foot">
@@ -592,8 +597,8 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./db.js?v=7"></script>
-  <script src="./xlsx-builder.js?v=7"></script>
-  <script src="./app.js?v=7"></script>
+  <script src="./db.js?v=8"></script>
+  <script src="./xlsx-builder.js?v=8"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>
