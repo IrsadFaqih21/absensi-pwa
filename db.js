@@ -178,10 +178,11 @@ const AbsensiDB = (() => {
     return list || [];
   }
 
-  async function setAttendance({ employeeId, date, status, note }) {
+  async function setAttendance({ employeeId, date, status, shift, note }) {
     const empId = Number(employeeId);
     const key = `${empId}_${date}`;
     const cleanStatus = status || '';
+    const cleanShift = ['1', '2', '3'].includes(String(shift || '')) ? String(shift) : '';
     const cleanNote = (note || '').trim();
 
     if (!cleanStatus && !cleanNote) {
@@ -193,6 +194,7 @@ const AbsensiDB = (() => {
       employeeId: empId,
       date,
       status: cleanStatus,
+      shift: cleanShift,
       note: cleanNote,
       updatedAt: new Date().toISOString()
     };
@@ -210,6 +212,7 @@ const AbsensiDB = (() => {
           for (const rec of records) {
             const empId = Number(rec.employeeId);
             const key = `${empId}_${rec.date}`;
+            const cleanShift = ['1', '2', '3'].includes(String(rec.shift || '')) ? String(rec.shift) : '';
             if (!rec.status && !(rec.note || '').trim()) {
               store.delete(key);
             } else {
@@ -218,6 +221,7 @@ const AbsensiDB = (() => {
                 employeeId: empId,
                 date: rec.date,
                 status: rec.status || '',
+                shift: cleanShift,
                 note: (rec.note || '').trim(),
                 updatedAt: now
               });
@@ -282,11 +286,13 @@ const AbsensiDB = (() => {
       .filter((a) => a && Number.isFinite(Number(a.employeeId)) && /^\d{4}-\d{2}-\d{2}$/.test(a.date))
       .map((a) => {
         const empId = Number(a.employeeId);
+        const sh = String(a.shift || '');
         return {
           key: `${empId}_${a.date}`,
           employeeId: empId,
           date: a.date,
           status: ['H', 'I', 'S', 'A', ''].includes(a.status) ? a.status : '',
+          shift: ['1', '2', '3'].includes(sh) ? sh : '',
           note: String(a.note || '').trim(),
           updatedAt: a.updatedAt || new Date().toISOString()
         };
