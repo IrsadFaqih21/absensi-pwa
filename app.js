@@ -75,6 +75,8 @@
     return (h >>> 0).toString(16);
   }
 
+  const DEFAULT_ORG_NAME = 'SPBU 34.154.15 CIPUTAT';
+
   // ---- Application State ----
   const state = {
     currentTab: 'absensi',
@@ -83,9 +85,10 @@
     dayAttendance: new Map(), // employeeId -> record
     attFilter: 'recorded', // 'recorded' | 'unmarked' | 'all'
     entryStatus: 'H',
+    entryShift: '1',
     empFilter: 'active',
     reportMode: 'month', // 'month' | 'range'
-    orgName: '',
+    orgName: DEFAULT_ORG_NAME,
     pinHash: null,
     lastBackupAt: null,
     linkedFileHandle: null,
@@ -213,6 +216,13 @@
     });
   }
 
+  function setEntryShift(shift) {
+    state.entryShift = shift;
+    $$('[data-pick-shift]').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.pickShift === shift);
+    });
+  }
+
   function populateEmployeeDropdown(keepSelectedId = '') {
     const activeEmps = state.employees.filter((e) => e.isActive);
     const select = $('#entry-employee');
@@ -221,7 +231,8 @@
     const options = ['<option value="">-- Pilih Karyawan --</option>'];
     for (const emp of activeEmps) {
       const rec = state.dayAttendance.get(emp.id);
-      const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}` : '';
+      const shiftPart = rec && rec.shift ? ` • Shift ${rec.shift}` : '';
+      const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}${shiftPart}` : '';
       const meta = [emp.nip, emp.role].filter(Boolean).join(' • ');
       const label = meta ? `${emp.name} (${meta})${stLabel}` : `${emp.name}${stLabel}`;
       options.push(`<option value="${emp.id}">${escapeHtml(label)}</option>`);
@@ -243,20 +254,24 @@
       hint.classList.add('hidden');
       $('#entry-note').value = '';
       setEntryStatus('H');
+      setEntryShift('1');
       return;
     }
 
     const existing = state.dayAttendance.get(empId);
     if (existing && (existing.status || existing.note)) {
+      const shTxt = existing.shift ? `, Shift ${existing.shift}` : '';
       hint.textContent = existing.status
-        ? `Sudah tercatat (${STATUS_TEXT[existing.status]}) — ubah lalu simpan`
+        ? `Sudah tercatat (${STATUS_TEXT[existing.status]}${shTxt}) — ubah lalu simpan`
         : 'Sudah ada catatan — ubah lalu simpan';
       hint.classList.remove('hidden');
       setEntryStatus(existing.status || 'H');
+      setEntryShift(existing.shift || '1');
       $('#entry-note').value = existing.note || '';
     } else {
       hint.classList.add('hidden');
       setEntryStatus('H');
+      setEntryShift('1');
       $('#entry-note').value = '';
     }
   }
@@ -338,7 +353,7 @@
           : state.attFilter === 'unmarked'
             ? 'Semua karyawan aktif sudah tercatat kehadirannya pada tanggal ini.'
             : 'Tidak ditemukan karyawan yang cocok dengan pencarian.';
-      tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">${emptyMsg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">${emptyMsg}</td></tr>`;
       return;
     }
 
@@ -346,8 +361,12 @@
       .map((emp, idx) => {
         const rec = state.dayAttendance.get(emp.id);
         const st = rec ? rec.status : '';
+        const sh = rec ? rec.shift : '';
         const note = rec ? rec.note : '';
         const metaParts = [emp.nip, emp.role].filter(Boolean).join(' • ');
+        const shiftHtml = sh
+          ? `<span class="shift-badge">Shift ${escapeHtml(sh)}</span>`
+          : `<span class="muted">-</span>`;
         const badgeHtml = st
           ? `<span class="status-badge status-badge-${st}">${STATUS_TEXT[st]} (${st})</span>`
           : `<span class="status-badge status-badge-empty">Belum diisi</span>`;
@@ -366,6 +385,7 @@
                 <span class="emp-meta">${escapeHtml(metaParts || 'Tanpa NIP/Jabatan')}</span>
               </div>
             </td>
+            <td>${shiftHtml}</td>
             <td>${badgeHtml}</td>
             <td>${escapeHtml(note || '-')}</td>
             <td>
@@ -387,12 +407,14 @@
     }
 
     const status = state.entryStatus || 'H';
+    const shift = state.entryShift || '1';
     const note = $('#entry-note').value.trim();
 
     const saved = await AbsensiDB.setAttendance({
       employeeId: empId,
       date: state.selectedDate,
       status,
+      shift,
       note
     });
 
@@ -401,45 +423,6 @@
     renderAbsensiTable();
     showToast('Sukses disimpan', 'ok');
     $('#entry-employee').focus();
-  }
-
-  async function handleMarkAllPresent() {
-    const activeEmps = state.employees.filter((e) => e.isActive);
-    if (activeEmps.length === 0) {
-      showToast('Belum ada karyawan aktif.', 'error');
-      return;
-    }
-
-    const unmarked = activeEmps.filter((e) => {
-      const rec = state.dayAttendance.get(e.id);
-      return !rec || !rec.status;
-    });
-
-    let targets = unmarked;
-    if (unmarked.length === 0) {
-      const ok = await showConfirm(
-        'Tandai Semua Hadir?',
-        'Semua karyawan hari ini sudah memiliki status. Ubah seluruhnya menjadi Hadir (H)?',
-        'Ya, Ubah Semua ke Hadir',
-        false
-      );
-      if (!ok) return;
-      targets = activeEmps;
-    }
-
-    const records = targets.map((emp) => {
-      const existing = state.dayAttendance.get(emp.id);
-      return {
-        employeeId: emp.id,
-        date: state.selectedDate,
-        status: 'H',
-        note: existing ? existing.note : ''
-      };
-    });
-
-    await AbsensiDB.setAttendanceBulk(records);
-    await loadDayAttendance();
-    showToast('Sukses disimpan', 'ok');
   }
 
   async function handleClearDay() {
@@ -911,9 +894,7 @@
 
   function updateOrgHeader() {
     const sub = $('#header-org-subtitle');
-    sub.textContent = state.orgName
-      ? `${state.orgName} • Penyimpanan 100% Offline di Perangkat Ini`
-      : 'Penyimpanan 100% Offline di Perangkat Ini';
+    sub.textContent = state.orgName || DEFAULT_ORG_NAME;
   }
 
   function bindEvents() {
@@ -965,7 +946,6 @@
 
     $('#absensi-search').addEventListener('input', renderAbsensiTable);
     $('#btn-goto-input').addEventListener('click', () => switchTab('input'));
-    $('#btn-mark-all-h').addEventListener('click', handleMarkAllPresent);
     $('#btn-clear-day').addEventListener('click', handleClearDay);
     $('#btn-goto-karyawan').addEventListener('click', () => {
       switchTab('karyawan');
@@ -976,8 +956,12 @@
       openEmployeeModal();
     });
 
-    // Attendance entry form (select employee -> save)
+    // Attendance entry form (select employee -> shift -> status -> save)
     $('#entry-employee').addEventListener('change', syncEntryFormFromSelectedEmployee);
+
+    $$('[data-pick-shift]').forEach((btn) => {
+      btn.addEventListener('click', () => setEntryShift(btn.dataset.pickShift));
+    });
 
     $$('[data-pick-status]').forEach((btn) => {
       btn.addEventListener('click', () => setEntryStatus(btn.dataset.pickStatus));
@@ -1244,7 +1228,7 @@
         state.pendingRestoreData = null;
         $('#restore-file-input').value = '';
         $('#restore-preview').classList.add('hidden');
-        state.orgName = await AbsensiDB.getMeta('orgName', '');
+        state.orgName = (await AbsensiDB.getMeta('orgName', '')) || DEFAULT_ORG_NAME;
         updateOrgHeader();
         await reloadEmployees();
         await loadDayAttendance();
@@ -1261,10 +1245,10 @@
     // Org Name
     $('#org-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      state.orgName = $('#org-name-input').value.trim();
+      state.orgName = $('#org-name-input').value.trim() || DEFAULT_ORG_NAME;
       await AbsensiDB.setMeta('orgName', state.orgName);
       updateOrgHeader();
-      showToast('Identitas laporan disimpan.', 'ok');
+      showToast('Sukses disimpan', 'ok');
     });
 
     // PIN Settings
@@ -1377,7 +1361,7 @@
       AbsensiDB.getMeta('backupFileHandle', null)
     ]);
 
-    state.orgName = orgName || '';
+    state.orgName = orgName || DEFAULT_ORG_NAME;
     state.pinHash = pinHash || null;
     state.lastBackupAt = lastBackupAt || null;
     state.linkedFileHandle = linkedHandle || null;
