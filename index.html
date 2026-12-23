@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
   <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
@@ -77,64 +77,119 @@
           </div>
           <div class="date-display">
             <strong id="attendance-date-label">-</strong>
-            <span id="attendance-save-status" class="save-indicator">Tersimpan otomatis</span>
+            <span class="save-indicator">Pilih karyawan lalu klik Simpan</span>
           </div>
         </div>
 
-        <div class="stats-grid">
-          <div class="stat-card">
-            <span class="stat-label">Karyawan Aktif</span>
-            <strong class="stat-value" id="stat-total">0</strong>
-          </div>
-          <div class="stat-card stat-h">
-            <span class="stat-label">Hadir (H)</span>
-            <strong class="stat-value" id="stat-h">0</strong>
-          </div>
-          <div class="stat-card stat-i">
-            <span class="stat-label">Izin (I)</span>
-            <strong class="stat-value" id="stat-i">0</strong>
-          </div>
-          <div class="stat-card stat-s">
-            <span class="stat-label">Sakit (S)</span>
-            <strong class="stat-value" id="stat-s">0</strong>
-          </div>
-          <div class="stat-card stat-a">
-            <span class="stat-label">Alpha (A)</span>
-            <strong class="stat-value" id="stat-a">0</strong>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label">Belum Diisi</span>
-            <strong class="stat-value" id="stat-unmarked">0</strong>
-          </div>
+        <div id="absensi-empty" class="card empty-state hidden">
+          <h3>Belum Ada Data Karyawan</h3>
+          <p class="muted">Tambahkan daftar karyawan terlebih dahulu untuk mulai mencatat kehadiran.</p>
+          <button id="btn-goto-karyawan" class="btn btn-primary" type="button">+ Tambah Karyawan</button>
         </div>
 
-        <div class="card">
-          <div class="toolbar">
-            <input type="search" id="absensi-search" class="input-search" placeholder="Cari nama, NIP, atau jabatan...">
-            <div class="toolbar-actions">
-              <button id="btn-mark-all-h" class="btn btn-primary btn-sm" type="button">Tandai Semua Hadir</button>
-              <button id="btn-clear-day" class="btn btn-ghost btn-sm" type="button">Reset Hari Ini</button>
+        <div id="absensi-main-area">
+          <!-- Form Input Kehadiran (Pilih Karyawan -> Simpan) -->
+          <div class="card attendance-form-card">
+            <div class="section-head compact">
+              <div>
+                <h2>Input Kehadiran Karyawan</h2>
+                <p class="muted small">Pilih nama karyawan, tentukan status kehadiran, lalu klik <strong>Simpan Kehadiran</strong>.</p>
+              </div>
+              <span id="form-existing-hint" class="pill pill-warn hidden">Sudah tercatat — mode ubah</span>
+            </div>
+
+            <form id="attendance-entry-form" class="attendance-entry-form">
+              <div class="entry-grid">
+                <div class="field">
+                  <label for="entry-employee">Pilih Karyawan <span class="req">*</span></label>
+                  <select id="entry-employee" required>
+                    <option value="">-- Pilih Karyawan --</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label>Status Kehadiran <span class="req">*</span></label>
+                  <div class="status-picker" id="entry-status-picker" role="group" aria-label="Pilih Status Kehadiran">
+                    <button type="button" class="status-pill-btn selected" data-pick-status="H">Hadir (H)</button>
+                    <button type="button" class="status-pill-btn" data-pick-status="I">Izin (I)</button>
+                    <button type="button" class="status-pill-btn" data-pick-status="S">Sakit (S)</button>
+                    <button type="button" class="status-pill-btn" data-pick-status="A">Alpha (A)</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="entry-bottom-row">
+                <div class="field entry-note-field">
+                  <label for="entry-note">Catatan (Opsional)</label>
+                  <input type="text" id="entry-note" placeholder="Contoh: Hadir tepat waktu, izin keperluan keluarga, sakit demam..." maxlength="140">
+                </div>
+                <div class="entry-submit-wrap">
+                  <button type="submit" id="btn-save-attendance" class="btn btn-primary btn-lg">Simpan Kehadiran</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span class="stat-label">Karyawan Aktif</span>
+              <strong class="stat-value" id="stat-total">0</strong>
+            </div>
+            <div class="stat-card stat-h">
+              <span class="stat-label">Hadir (H)</span>
+              <strong class="stat-value" id="stat-h">0</strong>
+            </div>
+            <div class="stat-card stat-i">
+              <span class="stat-label">Izin (I)</span>
+              <strong class="stat-value" id="stat-i">0</strong>
+            </div>
+            <div class="stat-card stat-s">
+              <span class="stat-label">Sakit (S)</span>
+              <strong class="stat-value" id="stat-s">0</strong>
+            </div>
+            <div class="stat-card stat-a">
+              <span class="stat-label">Alpha (A)</span>
+              <strong class="stat-value" id="stat-a">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Belum Diisi</span>
+              <strong class="stat-value" id="stat-unmarked">0</strong>
             </div>
           </div>
 
-          <div id="absensi-empty" class="empty-state hidden">
-            <h3>Belum Ada Data Karyawan</h3>
-            <p class="muted">Tambahkan daftar karyawan terlebih dahulu untuk mulai mencatat absensi harian.</p>
-            <button id="btn-goto-karyawan" class="btn btn-primary" type="button">+ Tambah Karyawan</button>
-          </div>
+          <!-- Daftar Kehadiran Tanggal Ini -->
+          <div class="card">
+            <div class="section-head compact">
+              <h3>Daftar Kehadiran Tanggal Ini</h3>
+              <div class="toolbar-actions">
+                <button id="btn-mark-all-h" class="btn btn-outline btn-sm" type="button">Tandai Semua Hadir</button>
+                <button id="btn-clear-day" class="btn btn-ghost btn-sm" type="button">Reset Hari Ini</button>
+              </div>
+            </div>
 
-          <div id="absensi-table-wrap" class="table-wrap">
-            <table class="data-table absensi-table">
-              <thead>
-                <tr>
-                  <th style="width: 44px;">No</th>
-                  <th>Karyawan</th>
-                  <th style="width: 240px;">Status Kehadiran</th>
-                  <th>Catatan (Opsional)</th>
-                </tr>
-              </thead>
-              <tbody id="absensi-tbody"></tbody>
-            </table>
+            <div class="toolbar">
+              <input type="search" id="absensi-search" class="input-search" placeholder="Cari nama, NIP, atau jabatan...">
+              <div class="segmented" role="group" aria-label="Filter Daftar Kehadiran">
+                <button class="seg-btn active" data-att-filter="recorded" type="button">Sudah Diisi (<span id="count-att-recorded">0</span>)</button>
+                <button class="seg-btn" data-att-filter="unmarked" type="button">Belum Diisi (<span id="count-att-unmarked">0</span>)</button>
+                <button class="seg-btn" data-att-filter="all" type="button">Semua</button>
+              </div>
+            </div>
+
+            <div id="absensi-table-wrap" class="table-wrap">
+              <table class="data-table absensi-table">
+                <thead>
+                  <tr>
+                    <th style="width: 44px;">No</th>
+                    <th>Karyawan</th>
+                    <th style="width: 120px;">Status</th>
+                    <th>Catatan</th>
+                    <th style="width: 160px; text-align: right;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="absensi-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -507,8 +562,8 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./db.js?v=3"></script>
-  <script src="./xlsx-builder.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./db.js?v=4"></script>
+  <script src="./xlsx-builder.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>
