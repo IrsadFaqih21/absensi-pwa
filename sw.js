@@ -1,11 +1,11 @@
-const CACHE_NAME = 'absensi-lokal-v2';
+const CACHE_NAME = 'absensi-lokal-v3';
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './db.js',
-  './xlsx-builder.js',
-  './app.js',
+  './style.css?v=3',
+  './db.js?v=3',
+  './xlsx-builder.js?v=3',
+  './app.js?v=3',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with automatic offline cache fallback so updates apply immediately
+  // Network-first with automatic offline cache fallback
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -48,6 +48,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
