@@ -73,10 +73,24 @@ const AbsensiDB = (() => {
     );
   }
 
+  // ---- Role Ordering: OPERATOR -> CLEANING SERVICE -> SECURITY -> Others ----
+  function getRoleRank(role) {
+    const r = String(role || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!r) return 5;
+    if (r.includes('OPERATOR')) return 1;
+    if (r.includes('CLEANING') || r === 'CS' || r === 'OB') return 2;
+    if (r.includes('SECURITY') || r.includes('SEKURITI') || r.includes('SATPAM')) return 3;
+    return 4;
+  }
+
   // ---- Employees ----
   async function getAllEmployees() {
     const list = await runTx('employees', 'readonly', (store) => store.getAll());
-    return (list || []).sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    return (list || []).sort((a, b) => {
+      const rankDiff = getRoleRank(a.role) - getRoleRank(b.role);
+      if (rankDiff !== 0) return rankDiff;
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
   }
 
   async function addEmployee({ nip, name, role }) {
