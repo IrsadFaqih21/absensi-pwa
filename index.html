@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0f766e">
   <meta name="description" content="Absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.">
   <title>AbsensiKu — SPBU 34.154.15 CIPUTAT</title>
-  <link rel="manifest" href="./manifest.json?v=6">
+  <link rel="manifest" href="./manifest.json?v=7">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
   <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
@@ -126,7 +126,7 @@
             </div>
 
             <div class="toolbar">
-              <input type="search" id="absensi-search" class="input-search" placeholder="Cari nama, NIP, atau jabatan...">
+              <input type="search" id="absensi-search" class="input-search" placeholder="Cari nama atau jabatan...">
               <div class="segmented" role="group" aria-label="Filter Daftar Kehadiran">
                 <button class="seg-btn active" data-att-filter="recorded" type="button">Sudah Diisi (<span id="count-att-recorded">0</span>)</button>
                 <button class="seg-btn" data-att-filter="unmarked" type="button">Belum Diisi (<span id="count-att-unmarked">0</span>)</button>
@@ -237,7 +237,7 @@
           </div>
 
           <div class="toolbar">
-            <input type="search" id="emp-search" class="input-search" placeholder="Cari NIP, nama, atau jabatan...">
+            <input type="search" id="emp-search" class="input-search" placeholder="Cari nama atau jabatan...">
             <div class="segmented" role="group" aria-label="Filter Status Karyawan">
               <button class="seg-btn active" data-emp-filter="active" type="button">Aktif (<span id="count-emp-active">0</span>)</button>
               <button class="seg-btn" data-emp-filter="archived" type="button">Arsip (<span id="count-emp-archived">0</span>)</button>
@@ -255,7 +255,6 @@
               <thead>
                 <tr>
                   <th style="width: 48px;">No</th>
-                  <th style="width: 140px;">NIP / ID</th>
                   <th>Nama Lengkap</th>
                   <th>Jabatan / Divisi</th>
                   <th style="width: 100px;">Status</th>
@@ -347,7 +346,6 @@
               <thead>
                 <tr>
                   <th style="width: 48px;">No</th>
-                  <th>NIP / ID</th>
                   <th>Nama Karyawan</th>
                   <th>Jabatan</th>
                   <th class="num">Hadir</th>
@@ -533,16 +531,12 @@
       <form id="emp-form" class="modal-body">
         <input type="hidden" id="emp-id">
         <div class="field">
-          <label for="emp-nip">NIP / ID Karyawan</label>
-          <input type="text" id="emp-nip" placeholder="Contoh: KRY-001 (opsional)" maxlength="40">
-        </div>
-        <div class="field">
           <label for="emp-name">Nama Lengkap <span class="req">*</span></label>
           <input type="text" id="emp-name" placeholder="Contoh: Budi Santoso" maxlength="80" required>
         </div>
         <div class="field">
           <label for="emp-role">Jabatan / Divisi</label>
-          <input type="text" id="emp-role" placeholder="Contoh: Staff Gudang (opsional)" maxlength="60">
+          <input type="text" id="emp-role" placeholder="Contoh: Operator SPBU (opsional)" maxlength="60">
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-ghost" data-close-modal="emp-modal">Batal</button>
@@ -560,14 +554,14 @@
         <button class="btn-close" data-close-modal="import-modal" type="button" aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="muted small">Unggah file <code>.csv</code> atau tempel daftar karyawan (1 baris = 1 karyawan) dengan format <code>NIP, Nama, Jabatan</code> atau cukup <code>Nama</code> saja.</p>
+        <p class="muted small">Unggah file <code>.csv</code> atau tempel daftar karyawan (1 baris = 1 karyawan) dengan format <code>Nama, Jabatan</code> atau cukup <code>Nama</code> saja.</p>
         <div class="field">
           <label for="import-csv-file">Pilih File CSV (Opsional)</label>
           <input type="file" id="import-csv-file" accept=".csv,.txt,text/csv,text/plain">
         </div>
         <div class="field">
           <label for="import-textarea">Atau Tempel Data di Sini</label>
-          <textarea id="import-textarea" rows="7" placeholder="KRY-001, Budi Santoso, Operasional&#10;KRY-002, Siti Aminah, Keuangan&#10;KRY-003, Andi Wijaya, Gudang"></textarea>
+          <textarea id="import-textarea" rows="7" placeholder="Budi Santoso, Operator&#10;Siti Aminah, Kasir&#10;Andi Wijaya, Pengawas"></textarea>
         </div>
         <p class="muted small" id="import-count-preview">0 karyawan siap diimpor</p>
         <div class="modal-foot">
@@ -598,8 +592,8 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./db.js?v=6"></script>
-  <script src="./xlsx-builder.js?v=6"></script>
-  <script src="./app.js?v=6"></script>
+  <script src="./db.js?v=7"></script>
+  <script src="./xlsx-builder.js?v=7"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
