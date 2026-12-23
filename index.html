@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f766e">
   <meta name="description" content="Absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.">
-  <title>Absensi Lokal — Rekap Karyawan Offline</title>
-  <link rel="manifest" href="./manifest.json">
+  <title>AbsensiKu — SPBU 34.154.15 CIPUTAT</title>
+  <link rel="manifest" href="./manifest.json?v=6">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
   <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
@@ -21,7 +21,7 @@
           <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
         </svg>
       </div>
-      <h2 id="lock-title">Absensi Lokal Terkunci</h2>
+      <h2 id="lock-title">AbsensiKu Terkunci</h2>
       <p class="muted">Masukkan PIN lokal untuk membuka data absensi pada perangkat ini.</p>
       <form id="unlock-form" class="lock-form">
         <input
@@ -46,8 +46,8 @@
       <div class="brand">
         <img src="./icons/icon.svg" alt="" class="brand-logo">
         <div>
-          <h1 class="brand-title">Absensi Lokal</h1>
-          <p class="brand-subtitle" id="header-org-subtitle">Penyimpanan 100% Offline di Perangkat Ini</p>
+          <h1 class="brand-title">AbsensiKu</h1>
+          <p class="brand-subtitle" id="header-org-subtitle">SPBU 34.154.15 CIPUTAT</p>
         </div>
       </div>
 
@@ -121,7 +121,6 @@
               <h3>Daftar Kehadiran Tanggal Ini</h3>
               <div class="toolbar-actions">
                 <button id="btn-goto-input" class="btn btn-primary btn-sm" type="button">+ Input Kehadiran</button>
-                <button id="btn-mark-all-h" class="btn btn-outline btn-sm" type="button">Tandai Semua Hadir</button>
                 <button id="btn-clear-day" class="btn btn-ghost btn-sm" type="button">Reset Hari Ini</button>
               </div>
             </div>
@@ -141,6 +140,7 @@
                   <tr>
                     <th style="width: 44px;">No</th>
                     <th>Karyawan</th>
+                    <th style="width: 96px;">Shift</th>
                     <th style="width: 120px;">Status</th>
                     <th>Catatan</th>
                     <th style="width: 160px; text-align: right;">Aksi</th>
@@ -193,13 +193,22 @@
               </div>
 
               <div class="field">
-                <label>Status Kehadiran <span class="req">*</span></label>
-                <div class="status-picker" id="entry-status-picker" role="group" aria-label="Pilih Status Kehadiran">
-                  <button type="button" class="status-pill-btn selected" data-pick-status="H">Hadir (H)</button>
-                  <button type="button" class="status-pill-btn" data-pick-status="I">Izin (I)</button>
-                  <button type="button" class="status-pill-btn" data-pick-status="S">Sakit (S)</button>
-                  <button type="button" class="status-pill-btn" data-pick-status="A">Alpha (A)</button>
+                <label>Pilih Shift <span class="req">*</span></label>
+                <div class="shift-picker" id="entry-shift-picker" role="group" aria-label="Pilih Shift">
+                  <button type="button" class="shift-pill-btn selected" data-pick-shift="1">Shift 1</button>
+                  <button type="button" class="shift-pill-btn" data-pick-shift="2">Shift 2</button>
+                  <button type="button" class="shift-pill-btn" data-pick-shift="3">Shift 3</button>
                 </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Status Kehadiran <span class="req">*</span></label>
+              <div class="status-picker" id="entry-status-picker" role="group" aria-label="Pilih Status Kehadiran">
+                <button type="button" class="status-pill-btn selected" data-pick-status="H">Hadir (H)</button>
+                <button type="button" class="status-pill-btn" data-pick-status="I">Izin (I)</button>
+                <button type="button" class="status-pill-btn" data-pick-status="S">Sakit (S)</button>
+                <button type="button" class="status-pill-btn" data-pick-status="A">Alpha (A)</button>
               </div>
             </div>
 
@@ -219,11 +228,8 @@
       <!-- ==================== TAB 2: DATA KARYAWAN ==================== -->
       <section id="tab-karyawan" class="tab-panel" role="tabpanel">
         <div class="card">
-          <div class="section-head">
-            <div>
-              <h2>Data Karyawan</h2>
-              <p class="muted">Kelola daftar karyawan. Karyawan yang dinonaktifkan tetap tersimpan di arsip agar riwayat Excel bulan lalu tidak hilang.</p>
-            </div>
+          <div class="section-head compact">
+            <h2>Data Karyawan</h2>
             <div class="toolbar-actions">
               <button id="btn-open-import" class="btn btn-outline" type="button">Import Massal (CSV/Teks)</button>
               <button id="btn-open-add-emp" class="btn btn-primary" type="button">+ Tambah Karyawan</button>
@@ -592,8 +598,8 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./db.js?v=5"></script>
-  <script src="./xlsx-builder.js?v=5"></script>
-  <script src="./app.js?v=5"></script>
+  <script src="./db.js?v=6"></script>
+  <script src="./xlsx-builder.js?v=6"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
