@@ -192,7 +192,7 @@
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
 
-    if (tabName === 'absensi') {
+    if (tabName === 'absensi' || tabName === 'input') {
       loadDayAttendance();
     } else if (tabName === 'karyawan') {
       renderEmployeesTable();
@@ -261,16 +261,19 @@
     }
   }
 
-  async function loadDayAttendance() {
+  async function loadDayAttendance(preselectEmpId = '') {
+    const readable = formatReadableDate(state.selectedDate);
     $('#attendance-date').value = state.selectedDate;
-    $('#attendance-date-label').textContent = formatReadableDate(state.selectedDate);
+    $('#attendance-date-label').textContent = readable;
+    $('#input-attendance-date').value = state.selectedDate;
+    $('#input-date-label').textContent = readable;
 
     const records = await AbsensiDB.getAttendanceByDate(state.selectedDate);
     state.dayAttendance = new Map();
     for (const r of records) {
       state.dayAttendance.set(r.employeeId, r);
     }
-    populateEmployeeDropdown('');
+    populateEmployeeDropdown(preselectEmpId);
     renderAbsensiTable();
   }
 
@@ -299,15 +302,20 @@
     $('#stat-unmarked').textContent = cUnmarked;
     $('#count-att-recorded').textContent = cRecorded;
     $('#count-att-unmarked').textContent = cUnmarked;
+    $('#input-progress-label').textContent = `${cRecorded} dari ${activeEmps.length} karyawan tercatat`;
 
     if (activeEmps.length === 0) {
       $('#absensi-empty').classList.remove('hidden');
       $('#absensi-main-area').classList.add('hidden');
+      $('#input-empty').classList.remove('hidden');
+      $('#input-form-area').classList.add('hidden');
       return;
     }
 
     $('#absensi-empty').classList.add('hidden');
     $('#absensi-main-area').classList.remove('hidden');
+    $('#input-empty').classList.add('hidden');
+    $('#input-form-area').classList.remove('hidden');
 
     const filtered = activeEmps.filter((e) => {
       const rec = state.dayAttendance.get(e.id);
@@ -326,7 +334,7 @@
     if (filtered.length === 0) {
       const emptyMsg =
         state.attFilter === 'recorded'
-          ? 'Belum ada kehadiran tersimpan pada tanggal ini. Pilih karyawan di formulir atas lalu klik Simpan Kehadiran.'
+          ? 'Belum ada kehadiran tersimpan pada tanggal ini. Buka menu Input Kehadiran untuk mulai mencatat.'
           : state.attFilter === 'unmarked'
             ? 'Semua karyawan aktif sudah tercatat kehadirannya pada tanggal ini.'
             : 'Tidak ditemukan karyawan yang cocok dengan pencarian.';
@@ -918,7 +926,7 @@
     window.addEventListener('online', updateNetworkBadge);
     window.addEventListener('offline', updateNetworkBadge);
 
-    // Date navigation (Tab 1)
+    // Date navigation (Dashboard & Input Kehadiran synced)
     $('#attendance-date').addEventListener('change', (e) => {
       if (!e.target.value) return;
       state.selectedDate = e.target.value;
@@ -937,10 +945,33 @@
       loadDayAttendance();
     });
 
+    $('#input-attendance-date').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      state.selectedDate = e.target.value;
+      loadDayAttendance();
+    });
+    $('#btn-input-prev-day').addEventListener('click', () => {
+      state.selectedDate = addDays(state.selectedDate, -1);
+      loadDayAttendance();
+    });
+    $('#btn-input-next-day').addEventListener('click', () => {
+      state.selectedDate = addDays(state.selectedDate, 1);
+      loadDayAttendance();
+    });
+    $('#btn-input-today').addEventListener('click', () => {
+      state.selectedDate = toLocalIsoDate(new Date());
+      loadDayAttendance();
+    });
+
     $('#absensi-search').addEventListener('input', renderAbsensiTable);
+    $('#btn-goto-input').addEventListener('click', () => switchTab('input'));
     $('#btn-mark-all-h').addEventListener('click', handleMarkAllPresent);
     $('#btn-clear-day').addEventListener('click', handleClearDay);
     $('#btn-goto-karyawan').addEventListener('click', () => {
+      switchTab('karyawan');
+      openEmployeeModal();
+    });
+    $('#btn-input-goto-karyawan').addEventListener('click', () => {
       switchTab('karyawan');
       openEmployeeModal();
     });
@@ -970,8 +1001,16 @@
       const empId = Number(btn.dataset.id);
 
       if (action === 'edit' || action === 'pick') {
-        $('#entry-employee').value = String(empId);
-        syncEntryFormFromSelectedEmployee();
+        state.currentTab = 'input';
+        $$('.nav-tab').forEach((b) => {
+          const isActive = b.dataset.tab === 'input';
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        $$('.tab-panel').forEach((panel) => {
+          panel.classList.toggle('active', panel.id === 'tab-input');
+        });
+        await loadDayAttendance(String(empId));
         window.scrollTo({ top: 0, behavior: 'smooth' });
         $('#btn-save-attendance').focus();
       } else if (action === 'delete') {
