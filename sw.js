@@ -1,12 +1,12 @@
-const CACHE_NAME = 'absensi-lokal-v7';
+const CACHE_NAME = 'absensi-lokal-v8';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=7',
-  './db.js?v=7',
-  './xlsx-builder.js?v=7',
-  './app.js?v=7',
-  './manifest.json?v=7',
+  './style.css?v=8',
+  './db.js?v=8',
+  './xlsx-builder.js?v=8',
+  './app.js?v=8',
+  './manifest.json?v=8',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png'
