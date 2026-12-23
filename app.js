@@ -81,6 +81,8 @@
     selectedDate: toLocalIsoDate(new Date()),
     employees: [],
     dayAttendance: new Map(), // employeeId -> record
+    attFilter: 'recorded', // 'recorded' | 'unmarked' | 'all'
+    entryStatus: 'H',
     empFilter: 'active',
     reportMode: 'month', // 'month' | 'range'
     orgName: '',
@@ -91,22 +93,31 @@
     deferredInstallPrompt: null
   };
 
-  const noteTimers = new Map();
+  const STATUS_TEXT = {
+    H: 'Hadir',
+    I: 'Izin',
+    S: 'Sakit',
+    A: 'Alpha'
+  };
 
   // ---- DOM Shortcuts ----
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-  // ---- Toast ----
+  // ---- Toast (Top-Right Notification) ----
   function showToast(message, type = 'default') {
     const container = $('#toast-container');
     const el = document.createElement('div');
     el.className = `toast ${type === 'ok' ? 'toast-ok' : type === 'error' ? 'toast-error' : ''}`;
-    el.textContent = message;
+    if (type === 'ok') {
+      el.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>${escapeHtml(message)}</span>`;
+    } else {
+      el.textContent = message;
+    }
     container.appendChild(el);
     setTimeout(() => {
       el.remove();
-    }, 3200);
+    }, 3000);
   }
 
   // ---- Confirm Modal ----
@@ -193,8 +204,63 @@
   }
 
   // =========================================================================
-  // TAB 1: ABSENSI HARIAN
+  // TAB 1: ABSENSI HARIAN (PILIH KARYAWAN -> SIMPAN)
   // =========================================================================
+  function setEntryStatus(status) {
+    state.entryStatus = status;
+    $$('[data-pick-status]').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.pickStatus === status);
+    });
+  }
+
+  function populateEmployeeDropdown(keepSelectedId = '') {
+    const activeEmps = state.employees.filter((e) => e.isActive);
+    const select = $('#entry-employee');
+    const prevVal = keepSelectedId !== undefined ? String(keepSelectedId) : select.value;
+
+    const options = ['<option value="">-- Pilih Karyawan --</option>'];
+    for (const emp of activeEmps) {
+      const rec = state.dayAttendance.get(emp.id);
+      const stLabel = rec && rec.status ? ` ✓ ${STATUS_TEXT[rec.status]}` : '';
+      const meta = [emp.nip, emp.role].filter(Boolean).join(' • ');
+      const label = meta ? `${emp.name} (${meta})${stLabel}` : `${emp.name}${stLabel}`;
+      options.push(`<option value="${emp.id}">${escapeHtml(label)}</option>`);
+    }
+    select.innerHTML = options.join('');
+
+    if (prevVal && activeEmps.some((e) => String(e.id) === prevVal)) {
+      select.value = prevVal;
+    } else {
+      select.value = '';
+    }
+    syncEntryFormFromSelectedEmployee();
+  }
+
+  function syncEntryFormFromSelectedEmployee() {
+    const empId = Number($('#entry-employee').value);
+    const hint = $('#form-existing-hint');
+    if (!empId) {
+      hint.classList.add('hidden');
+      $('#entry-note').value = '';
+      setEntryStatus('H');
+      return;
+    }
+
+    const existing = state.dayAttendance.get(empId);
+    if (existing && (existing.status || existing.note)) {
+      hint.textContent = existing.status
+        ? `Sudah tercatat (${STATUS_TEXT[existing.status]}) — ubah lalu simpan`
+        : 'Sudah ada catatan — ubah lalu simpan';
+      hint.classList.remove('hidden');
+      setEntryStatus(existing.status || 'H');
+      $('#entry-note').value = existing.note || '';
+    } else {
+      hint.classList.add('hidden');
+      setEntryStatus('H');
+      $('#entry-note').value = '';
+    }
+  }
+
   async function loadDayAttendance() {
     $('#attendance-date').value = state.selectedDate;
     $('#attendance-date-label').textContent = formatReadableDate(state.selectedDate);
@@ -204,6 +270,7 @@
     for (const r of records) {
       state.dayAttendance.set(r.employeeId, r);
     }
+    populateEmployeeDropdown('');
     renderAbsensiTable();
   }
 
@@ -211,7 +278,7 @@
     const activeEmps = state.employees.filter((e) => e.isActive);
     const query = ($('#absensi-search').value || '').trim().toLowerCase();
 
-    // Update daily stats across ALL active employees (not affected by search filter)
+    // Update daily stats across ALL active employees
     let cH = 0, cI = 0, cS = 0, cA = 0, cUnmarked = 0;
     for (const emp of activeEmps) {
       const rec = state.dayAttendance.get(emp.id);
@@ -222,23 +289,31 @@
       else if (st === 'A') cA++;
       else cUnmarked++;
     }
+    const cRecorded = activeEmps.length - cUnmarked;
+
     $('#stat-total').textContent = activeEmps.length;
     $('#stat-h').textContent = cH;
     $('#stat-i').textContent = cI;
     $('#stat-s').textContent = cS;
     $('#stat-a').textContent = cA;
     $('#stat-unmarked').textContent = cUnmarked;
+    $('#count-att-recorded').textContent = cRecorded;
+    $('#count-att-unmarked').textContent = cUnmarked;
 
     if (activeEmps.length === 0) {
       $('#absensi-empty').classList.remove('hidden');
-      $('#absensi-table-wrap').classList.add('hidden');
+      $('#absensi-main-area').classList.add('hidden');
       return;
     }
 
     $('#absensi-empty').classList.add('hidden');
-    $('#absensi-table-wrap').classList.remove('hidden');
+    $('#absensi-main-area').classList.remove('hidden');
 
     const filtered = activeEmps.filter((e) => {
+      const rec = state.dayAttendance.get(e.id);
+      const hasStatus = Boolean(rec && rec.status);
+      if (state.attFilter === 'recorded' && !hasStatus) return false;
+      if (state.attFilter === 'unmarked' && hasStatus) return false;
       if (!query) return true;
       return (
         e.name.toLowerCase().includes(query) ||
@@ -249,7 +324,13 @@
 
     const tbody = $('#absensi-tbody');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">Tidak ditemukan karyawan yang cocok dengan pencarian.</td></tr>`;
+      const emptyMsg =
+        state.attFilter === 'recorded'
+          ? 'Belum ada kehadiran tersimpan pada tanggal ini. Pilih karyawan di formulir atas lalu klik Simpan Kehadiran.'
+          : state.attFilter === 'unmarked'
+            ? 'Semua karyawan aktif sudah tercatat kehadirannya pada tanggal ini.'
+            : 'Tidak ditemukan karyawan yang cocok dengan pencarian.';
+      tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">${emptyMsg}</td></tr>`;
       return;
     }
 
@@ -259,9 +340,17 @@
         const st = rec ? rec.status : '';
         const note = rec ? rec.note : '';
         const metaParts = [emp.nip, emp.role].filter(Boolean).join(' • ');
+        const badgeHtml = st
+          ? `<span class="status-badge status-badge-${st}">${STATUS_TEXT[st]} (${st})</span>`
+          : `<span class="status-badge status-badge-empty">Belum diisi</span>`;
+
+        const actionBtns = st
+          ? `<button type="button" class="btn btn-outline btn-sm" data-att-action="edit" data-id="${emp.id}">Ubah</button>
+             <button type="button" class="btn btn-danger-outline btn-sm" data-att-action="delete" data-id="${emp.id}">Hapus</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-att-action="pick" data-id="${emp.id}">Input</button>`;
 
         return `
-          <tr data-emp-id="${emp.id}">
+          <tr>
             <td>${idx + 1}</td>
             <td>
               <div class="emp-cell">
@@ -269,16 +358,10 @@
                 <span class="emp-meta">${escapeHtml(metaParts || 'Tanpa NIP/Jabatan')}</span>
               </div>
             </td>
+            <td>${badgeHtml}</td>
+            <td>${escapeHtml(note || '-')}</td>
             <td>
-              <div class="status-group" role="group" aria-label="Status ${escapeHtml(emp.name)}">
-                <button type="button" class="status-btn ${st === 'H' ? 'selected' : ''}" data-status="H" title="Hadir">H</button>
-                <button type="button" class="status-btn ${st === 'I' ? 'selected' : ''}" data-status="I" title="Izin">I</button>
-                <button type="button" class="status-btn ${st === 'S' ? 'selected' : ''}" data-status="S" title="Sakit">S</button>
-                <button type="button" class="status-btn ${st === 'A' ? 'selected' : ''}" data-status="A" title="Alpha">A</button>
-              </div>
-            </td>
-            <td>
-              <input type="text" class="note-input" data-emp-note="${emp.id}" value="${escapeHtml(note)}" placeholder="Tambahkan keterangan..." maxlength="140">
+              <div class="row-actions">${actionBtns}</div>
             </td>
           </tr>
         `;
@@ -286,27 +369,30 @@
       .join('');
   }
 
-  function flashSavedIndicator() {
-    const el = $('#attendance-save-status');
-    el.textContent = 'Tersimpan ✓';
-    setTimeout(() => {
-      el.textContent = 'Tersimpan otomatis';
-    }, 1500);
-  }
+  async function handleSaveAttendanceForm(e) {
+    e.preventDefault();
+    const empId = Number($('#entry-employee').value);
+    if (!empId) {
+      showToast('Pilih karyawan terlebih dahulu.', 'error');
+      $('#entry-employee').focus();
+      return;
+    }
 
-  async function saveSingleAttendance(empId, newStatus, newNote) {
+    const status = state.entryStatus || 'H';
+    const note = $('#entry-note').value.trim();
+
     const saved = await AbsensiDB.setAttendance({
       employeeId: empId,
       date: state.selectedDate,
-      status: newStatus,
-      note: newNote
+      status,
+      note
     });
-    if (!newStatus && !(newNote || '').trim()) {
-      state.dayAttendance.delete(empId);
-    } else {
-      state.dayAttendance.set(empId, saved);
-    }
-    flashSavedIndicator();
+
+    state.dayAttendance.set(empId, saved);
+    populateEmployeeDropdown('');
+    renderAbsensiTable();
+    showToast('Sukses disimpan', 'ok');
+    $('#entry-employee').focus();
   }
 
   async function handleMarkAllPresent() {
@@ -345,7 +431,7 @@
 
     await AbsensiDB.setAttendanceBulk(records);
     await loadDayAttendance();
-    showToast(`${targets.length} karyawan ditandai Hadir (H).`, 'ok');
+    showToast('Sukses disimpan', 'ok');
   }
 
   async function handleClearDay() {
@@ -859,36 +945,47 @@
       openEmployeeModal();
     });
 
-    // Attendance table delegated clicks & notes
-    $('#absensi-tbody').addEventListener('click', async (e) => {
-      const btn = e.target.closest('.status-btn');
-      if (!btn) return;
-      const tr = btn.closest('tr');
-      const empId = Number(tr.dataset.empId);
-      const clickedStatus = btn.dataset.status;
-      const existing = state.dayAttendance.get(empId);
-      const nextStatus = existing && existing.status === clickedStatus ? '' : clickedStatus;
-      const noteInput = tr.querySelector('.note-input');
-      const currentNote = noteInput ? noteInput.value : (existing ? existing.note : '');
-      clearTimeout(noteTimers.get(empId));
+    // Attendance entry form (select employee -> save)
+    $('#entry-employee').addEventListener('change', syncEntryFormFromSelectedEmployee);
 
-      await saveSingleAttendance(empId, nextStatus, currentNote);
-      renderAbsensiTable();
+    $$('[data-pick-status]').forEach((btn) => {
+      btn.addEventListener('click', () => setEntryStatus(btn.dataset.pickStatus));
     });
 
-    $('#absensi-tbody').addEventListener('input', (e) => {
-      const input = e.target.closest('.note-input');
-      if (!input) return;
-      const empId = Number(input.dataset.empNote);
-      clearTimeout(noteTimers.get(empId));
-      noteTimers.set(
-        empId,
-        setTimeout(async () => {
-          const existing = state.dayAttendance.get(empId);
-          const status = existing ? existing.status : '';
-          await saveSingleAttendance(empId, status, input.value);
-        }, 400)
-      );
+    $('#attendance-entry-form').addEventListener('submit', handleSaveAttendanceForm);
+
+    $$('[data-att-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.attFilter = btn.dataset.attFilter;
+        $$('[data-att-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAbsensiTable();
+      });
+    });
+
+    // Attendance table delegated actions (edit / pick / delete)
+    $('#absensi-tbody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-att-action]');
+      if (!btn) return;
+      const action = btn.dataset.attAction;
+      const empId = Number(btn.dataset.id);
+
+      if (action === 'edit' || action === 'pick') {
+        $('#entry-employee').value = String(empId);
+        syncEntryFormFromSelectedEmployee();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        $('#btn-save-attendance').focus();
+      } else if (action === 'delete') {
+        await AbsensiDB.setAttendance({
+          employeeId: empId,
+          date: state.selectedDate,
+          status: '',
+          note: ''
+        });
+        state.dayAttendance.delete(empId);
+        populateEmployeeDropdown('');
+        renderAbsensiTable();
+        showToast('Catatan kehadiran dihapus.');
+      }
     });
 
     // Tab 2: Employees
