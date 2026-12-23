@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.">
+  <title>Absensi Lokal — Rekap Karyawan Offline</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
+  <div id="lock-screen" class="lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+    <div class="lock-card">
+      <div class="lock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h2 id="lock-title">Absensi Lokal Terkunci</h2>
+      <p class="muted">Masukkan PIN lokal untuk membuka data absensi pada perangkat ini.</p>
+      <form id="unlock-form" class="lock-form">
+        <input
+          type="password"
+          id="unlock-pin-input"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Masukkan PIN"
+          maxlength="8"
+          required
+        >
+        <p id="unlock-error" class="error-text hidden">PIN salah. Silakan coba lagi.</p>
+        <button type="submit" class="btn btn-primary btn-full">Buka Kunci</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" class="brand-logo">
+        <div>
+          <h1 class="brand-title">Absensi Lokal</h1>
+          <p class="brand-subtitle" id="header-org-subtitle">Penyimpanan 100% Offline di Perangkat Ini</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="backup-reminder-badge" class="pill pill-warn hidden" title="Disarankan melakukan backup lokal">
+          Belum backup
+        </span>
+        <span id="network-badge" class="pill pill-ok">Online</span>
+        <button id="btn-install-topbar" class="btn btn-outline btn-sm hidden" type="button">
+          Install Aplikasi
+        </button>
+        <button id="btn-lock-now" class="btn btn-ghost btn-sm hidden" type="button" title="Kunci Aplikasi">
+          Kunci
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Navigation -->
+    <nav class="nav-tabs" role="tablist" aria-label="Menu Utama">
+      <button class="nav-tab active" data-tab="absensi" role="tab" aria-selected="true" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg>
+        <span>Absensi Harian</span>
+      </button>
+      <button class="nav-tab" data-tab="karyawan" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        <span>Data Karyawan</span>
+      </button>
+      <button class="nav-tab" data-tab="laporan" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>
+        <span>Unduh Excel (.xlsx)</span>
+      </button>
+      <button class="nav-tab" data-tab="pengaturan" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Backup &amp; Pengaturan</span>
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- ==================== TAB 1: ABSENSI HARIAN ==================== -->
+      <section id="tab-absensi" class="tab-panel active" role="tabpanel">
+        <div class="card date-bar-card">
+          <div class="date-controls">
+            <button id="btn-prev-day" class="btn btn-icon" type="button" title="Hari Sebelumnya" aria-label="Hari Sebelumnya">&lsaquo;</button>
+            <input type="date" id="attendance-date" class="input-date" aria-label="Pilih Tanggal Absensi">
+            <button id="btn-next-day" class="btn btn-icon" type="button" title="Hari Berikutnya" aria-label="Hari Berikutnya">&rsaquo;</button>
+            <button id="btn-today" class="btn btn-outline btn-sm" type="button">Hari Ini</button>
+          </div>
+          <div class="date-display">
+            <strong id="attendance-date-label">-</strong>
+            <span id="attendance-save-status" class="save-indicator">Tersimpan otomatis</span>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Karyawan Aktif</span>
+            <strong class="stat-value" id="stat-total">0</strong>
+          </div>
+          <div class="stat-card stat-h">
+            <span class="stat-label">Hadir (H)</span>
+            <strong class="stat-value" id="stat-h">0</strong>
+          </div>
+          <div class="stat-card stat-i">
+            <span class="stat-label">Izin (I)</span>
+            <strong class="stat-value" id="stat-i">0</strong>
+          </div>
+          <div class="stat-card stat-s">
+            <span class="stat-label">Sakit (S)</span>
+            <strong class="stat-value" id="stat-s">0</strong>
+          </div>
+          <div class="stat-card stat-a">
+            <span class="stat-label">Alpha (A)</span>
+            <strong class="stat-value" id="stat-a">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Belum Diisi</span>
+            <strong class="stat-value" id="stat-unmarked">0</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="absensi-search" class="input-search" placeholder="Cari nama, NIP, atau jabatan...">
+            <div class="toolbar-actions">
+              <button id="btn-mark-all-h" class="btn btn-primary btn-sm" type="button">Tandai Semua Hadir</button>
+              <button id="btn-clear-day" class="btn btn-ghost btn-sm" type="button">Reset Hari Ini</button>
+            </div>
+          </div>
+
+          <div id="absensi-empty" class="empty-state hidden">
+            <h3>Belum Ada Data Karyawan</h3>
+            <p class="muted">Tambahkan daftar karyawan terlebih dahulu untuk mulai mencatat absensi harian.</p>
+            <button id="btn-goto-karyawan" class="btn btn-primary" type="button">+ Tambah Karyawan</button>
+          </div>
+
+          <div id="absensi-table-wrap" class="table-wrap">
+            <table class="data-table absensi-table">
+              <thead>
+                <tr>
+                  <th style="width: 44px;">No</th>
+                  <th>Karyawan</th>
+                  <th style="width: 240px;">Status Kehadiran</th>
+                  <th>Catatan (Opsional)</th>
+                </tr>
+              </thead>
+              <tbody id="absensi-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: DATA KARYAWAN ==================== -->
+      <section id="tab-karyawan" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>Data Karyawan</h2>
+              <p class="muted">Kelola daftar karyawan. Karyawan yang dinonaktifkan tetap tersimpan di arsip agar riwayat Excel bulan lalu tidak hilang.</p>
+            </div>
+            <div class="toolbar-actions">
+              <button id="btn-open-import" class="btn btn-outline" type="button">Import Massal (CSV/Teks)</button>
+              <button id="btn-open-add-emp" class="btn btn-primary" type="button">+ Tambah Karyawan</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <input type="search" id="emp-search" class="input-search" placeholder="Cari NIP, nama, atau jabatan...">
+            <div class="segmented" role="group" aria-label="Filter Status Karyawan">
+              <button class="seg-btn active" data-emp-filter="active" type="button">Aktif (<span id="count-emp-active">0</span>)</button>
+              <button class="seg-btn" data-emp-filter="archived" type="button">Arsip (<span id="count-emp-archived">0</span>)</button>
+              <button class="seg-btn" data-emp-filter="all" type="button">Semua</button>
+            </div>
+          </div>
+
+          <div id="emp-empty" class="empty-state hidden">
+            <h3>Tidak Ada Karyawan</h3>
+            <p class="muted">Belum ada karyawan pada filter ini.</p>
+          </div>
+
+          <div id="emp-table-wrap" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width: 48px;">No</th>
+                  <th style="width: 140px;">NIP / ID</th>
+                  <th>Nama Lengkap</th>
+                  <th>Jabatan / Divisi</th>
+                  <th style="width: 100px;">Status</th>
+                  <th style="width: 240px; text-align: right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="emp-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: UNDUH EXCEL 31 HARI ==================== -->
+      <section id="tab-laporan" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>Unduh Laporan Excel (<code>.xlsx</code>)</h2>
+              <p class="muted">Pilih periode hingga <strong>31 hari</strong>. File Excel berisi 2 sheet otomatis: <strong>Rekap_Absensi</strong> (matriks tanggal + rumus <code>COUNTIF</code>) dan <strong>Detail_Harian</strong>.</p>
+            </div>
+          </div>
+
+          <div class="report-controls">
+            <div class="segmented" role="group" aria-label="Mode Periode Laporan">
+              <button class="seg-btn active" data-report-mode="month" type="button">Per Bulan Kalender (28–31 Hari)</button>
+              <button class="seg-btn" data-report-mode="range" type="button">Rentang Custom (Maks. 31 Hari)</button>
+            </div>
+
+            <!-- Mode A: Calendar Month -->
+            <div id="report-month-panel" class="period-inputs">
+              <div class="field">
+                <label for="report-month">Bulan</label>
+                <select id="report-month"></select>
+              </div>
+              <div class="field">
+                <label for="report-year">Tahun</label>
+                <select id="report-year"></select>
+              </div>
+            </div>
+
+            <!-- Mode B: Custom 31-day Range -->
+            <div id="report-range-panel" class="period-inputs hidden">
+              <div class="field">
+                <label for="report-start">Tanggal Mulai</label>
+                <input type="date" id="report-start">
+              </div>
+              <div class="field">
+                <label for="report-end">Tanggal Selesai</label>
+                <input type="date" id="report-end">
+              </div>
+              <div class="preset-btns">
+                <button id="btn-preset-31" class="btn btn-outline btn-sm" type="button">31 Hari Terakhir</button>
+                <button id="btn-preset-cutoff" class="btn btn-outline btn-sm" type="button">Cut-off 26 – 25</button>
+              </div>
+            </div>
+
+            <div class="report-meta-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="report-include-archived" checked>
+                <span>Sertakan karyawan arsip yang punya catatan absen di periode ini</span>
+              </label>
+              <span id="report-days-badge" class="pill pill-ok">31 hari</span>
+            </div>
+
+            <p id="report-range-error" class="error-text hidden"></p>
+
+            <div class="export-cta-bar">
+              <div>
+                <strong id="report-period-summary">-</strong>
+                <p class="muted small" id="report-filename-preview">-</p>
+              </div>
+              <button id="btn-download-xlsx" class="btn btn-primary btn-lg" type="button">
+                Unduh Excel (.xlsx)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-head compact">
+            <h3>Pratinjau Ringkasan Periode</h3>
+            <span class="muted small" id="preview-count-label">0 karyawan</span>
+          </div>
+          <div id="preview-empty" class="empty-state hidden">
+            <p class="muted">Belum ada karyawan untuk ditampilkan pada periode ini.</p>
+          </div>
+          <div id="preview-table-wrap" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width: 48px;">No</th>
+                  <th>NIP / ID</th>
+                  <th>Nama Karyawan</th>
+                  <th>Jabatan</th>
+                  <th class="num">Hadir</th>
+                  <th class="num">Izin</th>
+                  <th class="num">Sakit</th>
+                  <th class="num">Alpha</th>
+                  <th class="num">% Hadir</th>
+                </tr>
+              </thead>
+              <tbody id="preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: BACKUP & PENGATURAN ==================== -->
+      <section id="tab-pengaturan" class="tab-panel" role="tabpanel">
+        <div class="settings-grid">
+          <!-- Backup & Restore Card -->
+          <div class="card">
+            <h2>Backup &amp; Restore Lokal Komputer</h2>
+            <p class="muted">Data tersimpan di browser laptop ini (<code>IndexedDB</code>). Lakukan backup rutin ke file <code>.json</code> di komputer agar data tetap aman meski cache browser dibersihkan atau pindah laptop.</p>
+
+            <div class="storage-summary">
+              <div><span class="muted small">Karyawan Aktif</span><strong id="info-emp-active">0</strong></div>
+              <div><span class="muted small">Karyawan Arsip</span><strong id="info-emp-archived">0</strong></div>
+              <div><span class="muted small">Total Catatan Absen</span><strong id="info-att-count">0</strong></div>
+              <div><span class="muted small">Backup Terakhir</span><strong id="info-last-backup">Belum pernah</strong></div>
+            </div>
+
+            <div class="divider"></div>
+
+            <h3>1. Simpan Backup ke Komputer</h3>
+            <div class="btn-row">
+              <button id="btn-download-backup" class="btn btn-primary" type="button">Unduh File Backup (.json)</button>
+            </div>
+
+            <!-- File System Access API (Chrome/Edge Desktop) -->
+            <div id="fs-api-box" class="sub-box hidden">
+              <div class="sub-box-head">
+                <strong>Tautkan File Backup Permanen (Chrome / Edge Desktop)</strong>
+                <span id="fs-linked-badge" class="pill pill-muted">Belum ditautkan</span>
+              </div>
+              <p class="muted small">Pilih 1 lokasi file <code>.json</code> di folder laptop Anda (mis. <code>D:\Backup_Absensi\backup.json</code>) agar klik simpan langsung memperbarui file itu tanpa menumpuk di folder Downloads.</p>
+              <div class="btn-row">
+                <button id="btn-link-backup-file" class="btn btn-outline btn-sm" type="button">Pilih / Tautkan File Lokal</button>
+                <button id="btn-quick-save-linked" class="btn btn-primary btn-sm hidden" type="button">Simpan Cepat ke File Tertaut</button>
+                <button id="btn-unlink-backup-file" class="btn btn-ghost btn-sm hidden" type="button">Putuskan Tautan</button>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <h3>2. Pulihkan (Restore) dari File Backup</h3>
+            <div class="restore-box">
+              <input type="file" id="restore-file-input" accept=".json,application/json">
+              <div id="restore-preview" class="sub-box hidden">
+                <p id="restore-preview-text"></p>
+                <div class="radio-group">
+                  <label class="radio-label">
+                    <input type="radio" name="restore-mode" value="replace" checked>
+                    <span><strong>Timpa semua data saat ini</strong> (disarankan untuk pulihkan penuh)</span>
+                  </label>
+                  <label class="radio-label">
+                    <input type="radio" name="restore-mode" value="merge">
+                    <span><strong>Gabungkan</strong> dengan data yang sudah ada</span>
+                  </label>
+                </div>
+                <div class="btn-row">
+                  <button id="btn-execute-restore" class="btn btn-primary btn-sm" type="button">Jalankan Restore</button>
+                  <button id="btn-cancel-restore" class="btn btn-ghost btn-sm" type="button">Batal</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Organization, PIN & PWA Card -->
+          <div class="stack-col">
+            <div class="card">
+              <h2>Identitas Laporan Excel</h2>
+              <p class="muted">Opsional — akan ditampilkan sebagai judul di bagian atas file Excel yang diunduh.</p>
+              <form id="org-form" class="inline-form">
+                <input type="text" id="org-name-input" placeholder="Contoh: PT Maju Bersama / Divisi Operasional" maxlength="80">
+                <button type="submit" class="btn btn-primary">Simpan</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="sub-box-head">
+                <h2>Keamanan PIN Lokal</h2>
+                <span id="pin-status-badge" class="pill pill-muted">Nonaktif</span>
+              </div>
+              <p class="muted">Aktifkan PIN (4–8 digit) agar orang lain yang meminjam laptop ini tidak bisa membuka atau mengubah data absensi.</p>
+
+              <form id="pin-form" class="pin-form">
+                <div class="field">
+                  <label for="pin-new">PIN Baru (4–8 angka)</label>
+                  <input type="password" id="pin-new" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="Contoh: 1234" autocomplete="new-password">
+                </div>
+                <div class="field">
+                  <label for="pin-confirm">Ulangi PIN Baru</label>
+                  <input type="password" id="pin-confirm" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="Ketik ulang PIN" autocomplete="new-password">
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary btn-sm" id="btn-save-pin">Aktifkan / Ubah PIN</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm hidden" id="btn-disable-pin">Matikan PIN</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2>Install Aplikasi (PWA) &amp; Privasi</h2>
+              <p class="muted small" id="pwa-install-hint">
+                Buka halaman ini di <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong>, lalu klik tombol <strong>Install</strong> di kanan address bar agar aplikasi muncul sebagai ikon di Desktop / Start Menu Windows dan bisa berjalan <strong>100% offline</strong>.
+              </p>
+              <div class="btn-row">
+                <button id="btn-install-settings" class="btn btn-primary btn-sm hidden" type="button">Install ke Laptop Sekarang</button>
+              </div>
+              <div class="privacy-note">
+                <strong>Privasi 100% Terjaga:</strong> Seluruh daftar karyawan dan log absensi hanya tersimpan secara lokal di laptop Anda. Tidak ada data karyawan yang pernah dikirim ke GitHub atau server mana pun.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Add / Edit Employee -->
+  <div id="emp-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="emp-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="emp-modal-title">Tambah Karyawan</h3>
+        <button class="btn-close" data-close-modal="emp-modal" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="emp-form" class="modal-body">
+        <input type="hidden" id="emp-id">
+        <div class="field">
+          <label for="emp-nip">NIP / ID Karyawan</label>
+          <input type="text" id="emp-nip" placeholder="Contoh: KRY-001 (opsional)" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="emp-name">Nama Lengkap <span class="req">*</span></label>
+          <input type="text" id="emp-name" placeholder="Contoh: Budi Santoso" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="emp-role">Jabatan / Divisi</label>
+          <input type="text" id="emp-role" placeholder="Contoh: Staff Gudang (opsional)" maxlength="60">
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close-modal="emp-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Karyawan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Bulk Import CSV / Text -->
+  <div id="import-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="import-modal-title">Import Massal Karyawan (CSV / Teks)</h3>
+        <button class="btn-close" data-close-modal="import-modal" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Unggah file <code>.csv</code> atau tempel daftar karyawan (1 baris = 1 karyawan) dengan format <code>NIP, Nama, Jabatan</code> atau cukup <code>Nama</code> saja.</p>
+        <div class="field">
+          <label for="import-csv-file">Pilih File CSV (Opsional)</label>
+          <input type="file" id="import-csv-file" accept=".csv,.txt,text/csv,text/plain">
+        </div>
+        <div class="field">
+          <label for="import-textarea">Atau Tempel Data di Sini</label>
+          <textarea id="import-textarea" rows="7" placeholder="KRY-001, Budi Santoso, Operasional&#10;KRY-002, Siti Aminah, Keuangan&#10;KRY-003, Andi Wijaya, Gudang"></textarea>
+        </div>
+        <p class="muted small" id="import-count-preview">0 karyawan siap diimpor</p>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close-modal="import-modal">Batal</button>
+          <button type="button" id="btn-run-import" class="btn btn-primary">Import Karyawan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmation -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3 id="confirm-title">Konfirmasi</h3>
+        <button class="btn-close" id="confirm-cancel-x" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message"></p>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" id="confirm-cancel-btn">Batal</button>
+          <button type="button" class="btn btn-danger" id="confirm-ok-btn">Lanjutkan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./db.js"></script>
+  <script src="./xlsx-builder.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
