@@ -93,18 +93,29 @@ const AbsensiDB = (() => {
     });
   }
 
-  async function addEmployee({ nip, name, role }) {
+  let lastGeneratedId = 0;
+  function generateEmployeeId() {
+    const base = Date.now() * 10 + Math.floor(Math.random() * 10);
+    lastGeneratedId = base > lastGeneratedId ? base : lastGeneratedId + 1;
+    return lastGeneratedId;
+  }
+
+  async function addEmployee({ id, nip, name, role, isActive, createdAt, updatedAt }) {
     const now = new Date().toISOString();
+    const numericId = Number.isFinite(Number(id)) && Number(id) > 0
+      ? Number(id)
+      : generateEmployeeId();
     const record = {
+      id: numericId,
       nip: (nip || '').trim(),
       name: (name || '').trim(),
       role: (role || '').trim(),
-      isActive: true,
-      createdAt: now,
-      updatedAt: now
+      isActive: isActive !== false,
+      createdAt: createdAt || now,
+      updatedAt: updatedAt || now
     };
-    const id = await runTx('employees', 'readwrite', (store) => store.add(record));
-    return { ...record, id };
+    await runTx('employees', 'readwrite', (store) => store.put(record));
+    return record;
   }
 
   async function updateEmployee(id, { nip, name, role, isActive }) {
@@ -345,8 +356,61 @@ const AbsensiDB = (() => {
     );
   }
 
+  async function replaceEmployeesFromCloud(employees) {
+    return open().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction('employees', 'readwrite');
+          const store = tx.objectStore('employees');
+          store.clear();
+          for (const e of employees) {
+            if (!e || !Number.isFinite(Number(e.id)) || Number(e.id) <= 0 || !e.name) continue;
+            store.put({
+              id: Number(e.id),
+              nip: String(e.nip || '').trim(),
+              name: String(e.name).trim(),
+              role: String(e.role || '').trim(),
+              isActive: e.isActive !== false,
+              createdAt: e.createdAt || new Date().toISOString(),
+              updatedAt: e.updatedAt || new Date().toISOString()
+            });
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        })
+    );
+  }
+
+  async function replaceAttendanceFromCloud(records) {
+    return open().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction('attendance', 'readwrite');
+          const store = tx.objectStore('attendance');
+          store.clear();
+          for (const a of records) {
+            const empId = Number(a && a.employeeId);
+            if (!a || !Number.isFinite(empId) || empId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(a.date || '')) continue;
+            const sh = String(a.shift || '');
+            store.put({
+              key: `${empId}_${a.date}`,
+              employeeId: empId,
+              date: a.date,
+              status: ['H', 'I', 'S', 'A', ''].includes(a.status) ? a.status : '',
+              shift: ['1', '2', '3'].includes(sh) ? sh : '',
+              note: String(a.note || '').trim(),
+              updatedAt: a.updatedAt || new Date().toISOString()
+            });
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        })
+    );
+  }
+
   return {
     open,
+    generateEmployeeId,
     getAllEmployees,
     addEmployee,
     updateEmployee,
@@ -359,6 +423,8 @@ const AbsensiDB = (() => {
     getMeta,
     setMeta,
     exportBackupData,
-    restoreBackupData
+    restoreBackupData,
+    replaceEmployeesFromCloud,
+    replaceAttendanceFromCloud
   };
 })();

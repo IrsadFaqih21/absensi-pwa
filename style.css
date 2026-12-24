@@ -311,6 +311,7 @@ code {
 
 /* Inputs & Controls */
 input[type="text"],
+input[type="email"],
 input[type="password"],
 input[type="search"],
 input[type="date"],
@@ -1101,6 +1102,68 @@ textarea {
   }
 }
 
+/* Cloud Sync UI */
+.cloud-pill {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.cloud-pill:hover {
+  opacity: 0.88;
+}
+
+.cloud-pill:active {
+  transform: scale(0.97);
+}
+
+.cloud-sync-card {
+  border-top: 3px solid var(--primary);
+}
+
+.cloud-auth-wrap,
+.cloud-connected-wrap {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cloud-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cloud-auth-fields {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.cloud-auth-fields input {
+  width: 100%;
+}
+
+.cloud-account-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+}
+
+.cloud-account-box strong {
+  display: block;
+  font-size: 15px;
+  margin: 2px 0;
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .stats-grid {
@@ -1110,6 +1173,9 @@ textarea {
     grid-template-columns: 1fr;
   }
   .entry-grid {
+    grid-template-columns: 1fr;
+  }
+  .cloud-auth-fields {
     grid-template-columns: 1fr;
   }
 }

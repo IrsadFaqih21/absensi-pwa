@@ -1,0 +1,199 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures for
+// the AbsensiKu PWA (isolated per-user private workspaces via Firebase Auth):
+//
+// Collection: /users/{userId}/meta/{docId}
+// Document ID: 'settings' (only 'settings' is permitted; list and delete denied)
+// Fields (exact set required on create and update):
+//   - orgName: string (required, length 0..100) - Organization display name
+//   - updatedAt: string (required, length 1..40) - Last update timestamp string
+//
+// Collection: /users/{userId}/employees/{employeeId}
+// Document ID: Positive integer string matching ^[1-9][0-9]{0,15}$ (must equal string(id))
+// Fields (exact set required on create and update):
+//   - id: int (required, > 0, string(id) == employeeId, immutable on update) - Employee numeric ID
+//   - nip: string (required, length 0..40) - Optional employee NIP/code (empty string allowed)
+//   - name: string (required, length 1..100) - Employee full name
+//   - role: string (required, length 0..80) - Job title / role label (empty string allowed)
+//   - isActive: bool (required) - Active vs archived status flag
+//   - createdAt: string (required, length 1..40, intentionally mutable on update to support JSON backup restore via setDoc) - Creation timestamp string
+//   - updatedAt: string (required, length 1..40) - Last update timestamp string
+//
+// Collection: /users/{userId}/attendance/{recordKey}
+// Document ID: "{employeeId}_{YYYY-MM-DD}" (must equal key field, length <= 64)
+// Fields (exact set required on create and update):
+//   - key: string (required, == recordKey, == string(employeeId) + '_' + date, length <= 64, immutable on update) - Composite record key
+//   - employeeId: int (required, > 0, immutable on update) - Employee numeric ID
+//   - date: string (required, YYYY-MM-DD matching ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$, immutable on update) - Attendance date
+//   - status: string (required, enum: 'H' | 'I' | 'S' | 'A' | '') - Attendance status code
+//   - shift: string (required, enum: '1' | '2' | '3' | '') - Shift code
+//   - note: string (required, length 0..200) - Optional attendance note (empty string allowed)
+//   - updatedAt: string (required, length 1..40) - Last update timestamp string
+//
+// Access Control Assumptions:
+//   - Authentication uses Firebase Authentication (Email & Password).
+//   - Every authenticated user owns an isolated private workspace under /users/{userId}
+//     where request.auth.uid == userId.
+//   - All other paths (including /users/{userId} itself and any unlisted collections)
+//     are explicitly denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the workspace at /users/{userId}
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that the document contains all required fields
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate exact schema keys (no missing fields and no extraneous fields)
+    function hasExactFields(data, fields) {
+      return hasOnlyAllowedFields(data, fields) && hasRequiredFields(data, fields);
+    }
+
+    // Validate that a value is a string with length within [minLen, maxLen]
+    function isValidString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    // Validate positive integer document ID string (1..16 digits, no leading zero)
+    function isValidEmployeeIdKey(employeeId) {
+      return employeeId is string && employeeId.matches('^[1-9][0-9]{0,15}$');
+    }
+
+    // Validate YYYY-MM-DD calendar date string format (month 01..12, day 01..31).
+    // Note: Regex validates format and basic month/day bounds only, not per-month day counts (e.g. Feb 30).
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    // ===============================================================
+    // Domain Validators (MUST be called in both create and update)
+    // ===============================================================
+
+    // Validate /users/{userId}/meta/settings payload
+    function isValidSettings(data) {
+      let allowedFields = ['orgName', 'updatedAt'];
+      return hasExactFields(data, allowedFields) &&
+             isValidString(data.orgName, 0, 100) &&
+             isValidString(data.updatedAt, 1, 40);
+    }
+
+    // Validate /users/{userId}/employees/{employeeId} payload
+    function isValidEmployee(data, employeeId) {
+      let allowedFields = ['id', 'nip', 'name', 'role', 'isActive', 'createdAt', 'updatedAt'];
+      return isValidEmployeeIdKey(employeeId) &&
+             hasExactFields(data, allowedFields) &&
+             data.id is int &&
+             data.id > 0 &&
+             string(data.id) == employeeId &&
+             isValidString(data.nip, 0, 40) &&
+             isValidString(data.name, 1, 100) &&
+             isValidString(data.role, 0, 80) &&
+             data.isActive is bool &&
+             isValidString(data.createdAt, 1, 40) &&
+             isValidString(data.updatedAt, 1, 40);
+    }
+
+    // Validate /users/{userId}/attendance/{recordKey} payload
+    function isValidAttendance(data, recordKey) {
+      let allowedFields = ['key', 'employeeId', 'date', 'status', 'shift', 'note', 'updatedAt'];
+      return hasExactFields(data, allowedFields) &&
+             data.employeeId is int &&
+             data.employeeId > 0 &&
+             isValidDateString(data.date) &&
+             data.key is string &&
+             data.key.size() <= 64 &&
+             data.key == recordKey &&
+             data.key == string(data.employeeId) + '_' + data.date &&
+             data.status is string &&
+             data.status in ['H', 'I', 'S', 'A', ''] &&
+             data.shift is string &&
+             data.shift in ['1', '2', '3', ''] &&
+             isValidString(data.note, 0, 200) &&
+             isValidString(data.updatedAt, 1, 40);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User Workspace Collections
+    // ===============================================================
+
+    match /users/{userId} {
+      // Root user document is not used and remains explicitly denied
+      allow read, write: if false;
+
+      // 1. Workspace Settings (/users/{userId}/meta/settings)
+      match /meta/{docId} {
+        allow get: if isOwner(userId) && docId == 'settings';
+        allow list: if false;
+        allow create: if isOwner(userId) &&
+                         docId == 'settings' &&
+                         isValidSettings(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         docId == 'settings' &&
+                         isValidSettings(request.resource.data);
+        allow delete: if false;
+      }
+
+      // 2. Employees (/users/{userId}/employees/{employeeId})
+      match /employees/{employeeId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidEmployee(request.resource.data, employeeId);
+        // Note: createdAt is intentionally allowed to be overwritten with another
+        // valid timestamp string to support full JSON backup restore (setDoc overwrite).
+        allow update: if isOwner(userId) &&
+                         isValidEmployee(request.resource.data, employeeId) &&
+                         request.resource.data.id == resource.data.id;
+        allow delete: if isOwner(userId);
+      }
+
+      // 3. Daily Attendance (/users/{userId}/attendance/{recordKey})
+      match /attendance/{recordKey} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidAttendance(request.resource.data, recordKey);
+        allow update: if isOwner(userId) &&
+                         isValidAttendance(request.resource.data, recordKey) &&
+                         request.resource.data.key == resource.data.key &&
+                         request.resource.data.employeeId == resource.data.employeeId &&
+                         request.resource.data.date == resource.data.date;
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

@@ -92,9 +92,44 @@
     pinHash: null,
     lastBackupAt: null,
     linkedFileHandle: null,
+    autoBackupEnabled: true,
+    cloudAuthMode: 'login', // 'login' | 'register'
     pendingRestoreData: null,
     deferredInstallPrompt: null
   };
+
+  let autoBackupTimer = null;
+
+  function syncPush(fn) {
+    if (!window.FirebaseSync || !window.FirebaseSync.isConnected()) return;
+    Promise.resolve()
+      .then(fn)
+      .catch((err) => {
+        console.error('Cloud sync push error:', err);
+        showToast('Tersimpan lokal, gagal sinkron Cloud: ' + (err.message || err), 'error');
+      });
+  }
+
+  function scheduleAutoBackup() {
+    if (!state.linkedFileHandle || !state.autoBackupEnabled) return;
+    if (autoBackupTimer) clearTimeout(autoBackupTimer);
+    autoBackupTimer = setTimeout(async () => {
+      try {
+        const handle = state.linkedFileHandle;
+        if (!handle) return;
+        if (handle.queryPermission) {
+          const perm = await handle.queryPermission({ mode: 'readwrite' });
+          if (perm !== 'granted') {
+            updateLinkedFileUI(true);
+            return;
+          }
+        }
+        await writeBackupToHandle(handle, true);
+      } catch (err) {
+        console.warn('Auto-backup lokal dilewati:', err);
+      }
+    }, 900);
+  }
 
   const STATUS_TEXT = {
     H: 'Hadir',
@@ -445,6 +480,8 @@
     populateEmployeeDropdown('');
     renderAbsensiTable();
     showToast('Sukses disimpan', 'ok');
+    syncPush(() => window.FirebaseSync.pushAttendance(saved));
+    scheduleAutoBackup();
     $('#entry-employee').focus();
   }
 
@@ -469,6 +506,8 @@
     }));
     await AbsensiDB.setAttendanceBulk(clears);
     await loadDayAttendance();
+    syncPush(() => window.FirebaseSync.pushAttendanceBulk(clears));
+    scheduleAutoBackup();
     showToast('Catatan absensi tanggal ini telah direset.');
   }
 
@@ -794,18 +833,25 @@
     // File System Access API box (Chrome / Edge Desktop)
     if (typeof window.showSaveFilePicker === 'function') {
       $('#fs-api-box').classList.remove('hidden');
+      const autoToggle = $('#auto-backup-toggle');
+      if (autoToggle) autoToggle.checked = state.autoBackupEnabled !== false;
       updateLinkedFileUI();
     }
   }
 
-  function updateLinkedFileUI() {
+  function updateLinkedFileUI(needsPermission = false) {
     const badge = $('#fs-linked-badge');
     const quickBtn = $('#btn-quick-save-linked');
     const unlinkBtn = $('#btn-unlink-backup-file');
 
     if (state.linkedFileHandle) {
-      badge.textContent = `Tertaut: ${state.linkedFileHandle.name}`;
-      badge.className = 'pill pill-ok';
+      if (needsPermission) {
+        badge.textContent = `Tertaut: ${state.linkedFileHandle.name} (klik Simpan Cepat untuk izin)`;
+        badge.className = 'pill pill-warn';
+      } else {
+        badge.textContent = `Tertaut: ${state.linkedFileHandle.name}`;
+        badge.className = 'pill pill-ok';
+      }
       quickBtn.classList.remove('hidden');
       unlinkBtn.classList.remove('hidden');
     } else {
@@ -840,10 +886,10 @@
           }
         ]
       });
-      await writeBackupToHandle(handle);
+      await writeBackupToHandle(handle, false);
       state.linkedFileHandle = handle;
       await AbsensiDB.setMeta('backupFileHandle', handle);
-      updateLinkedFileUI();
+      updateLinkedFileUI(false);
       showToast(`Tertaut & tersimpan ke ${handle.name}`, 'ok');
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -852,10 +898,11 @@
     }
   }
 
-  async function writeBackupToHandle(handle) {
+  async function writeBackupToHandle(handle, silent = false) {
     if (handle.queryPermission) {
       let perm = await handle.queryPermission({ mode: 'readwrite' });
       if (perm !== 'granted') {
+        if (silent) return;
         perm = await handle.requestPermission({ mode: 'readwrite' });
       }
       if (perm !== 'granted') {
@@ -871,13 +918,16 @@
     state.lastBackupAt = new Date().toISOString();
     await AbsensiDB.setMeta('lastBackupAt', state.lastBackupAt);
     updateBackupReminder();
-    refreshSettingsInfo();
+    updateLinkedFileUI(false);
+    if (!silent || state.currentTab === 'pengaturan') {
+      refreshSettingsInfo();
+    }
   }
 
   async function handleQuickSaveLinkedFile() {
     if (!state.linkedFileHandle) return;
     try {
-      await writeBackupToHandle(state.linkedFileHandle);
+      await writeBackupToHandle(state.linkedFileHandle, false);
       showToast(`Backup cepat tersimpan ke ${state.linkedFileHandle.name}`, 'ok');
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -890,6 +940,129 @@
     await AbsensiDB.setMeta('backupFileHandle', null);
     updateLinkedFileUI();
     showToast('Tautan file backup lokal diputuskan.');
+  }
+
+  // ---- Cloud Sync UI Helpers ----
+  function updateCloudStatusUI(status, detail = '') {
+    const topBadge = $('#cloud-status-badge');
+    const cardBadge = $('#cloud-card-badge');
+    const syncDetail = $('#cloud-sync-detail');
+
+    const map = {
+      synced: { top: 'Cloud: Tersinkron', card: 'Tersinkron Real-time', cls: 'pill pill-ok' },
+      connecting: { top: 'Cloud: Sinkronisasi...', card: 'Menyinkronkan...', cls: 'pill pill-warn' },
+      offline: { top: 'Cloud: Offline', card: 'Offline (Antrean Lokal)', cls: 'pill pill-muted' },
+      error: { top: 'Cloud: Gangguan', card: 'Gangguan Sinkron', cls: 'pill pill-warn' },
+      disconnected: { top: 'Cloud: Belum Taut', card: 'Belum Terhubung', cls: 'pill pill-warn' }
+    };
+    const cfg = map[status] || map.disconnected;
+
+    if (topBadge) {
+      topBadge.textContent = cfg.top;
+      topBadge.className = `${cfg.cls} cloud-pill`;
+    }
+    if (cardBadge) {
+      cardBadge.textContent = cfg.card;
+      cardBadge.className = cfg.cls;
+    }
+    if (syncDetail && detail) {
+      syncDetail.textContent = detail;
+    }
+  }
+
+  function updateCloudAuthView(user) {
+    const loggedOutView = $('#cloud-logged-out-view');
+    const loggedInView = $('#cloud-logged-in-view');
+    const emailEl = $('#cloud-user-email');
+
+    if (user) {
+      loggedOutView.classList.add('hidden');
+      loggedInView.classList.remove('hidden');
+      emailEl.textContent = user.email || user.uid;
+    } else {
+      loggedOutView.classList.remove('hidden');
+      loggedInView.classList.add('hidden');
+      emailEl.textContent = '-';
+    }
+  }
+
+  function setCloudAuthMode(mode) {
+    state.cloudAuthMode = mode;
+    $$('[data-cloud-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cloudMode === mode);
+    });
+    const submitBtn = $('#btn-cloud-auth-submit');
+    const pwInput = $('#cloud-password');
+    const resetBtn = $('#btn-cloud-reset-pw');
+    const hint = $('#cloud-mode-hint');
+    $('#cloud-auth-error').classList.add('hidden');
+
+    if (mode === 'register') {
+      submitBtn.textContent = 'Buat Akun & Tautkan';
+      pwInput.setAttribute('autocomplete', 'new-password');
+      resetBtn.classList.add('hidden');
+      hint.innerHTML = 'Gunakan email dan password yang mudah diingat. Data yang sudah ada di perangkat ini akan otomatis diunggah ke Cloud setelah akun dibuat.';
+    } else {
+      submitBtn.textContent = 'Masuk & Sinkronkan';
+      pwInput.setAttribute('autocomplete', 'current-password');
+      resetBtn.classList.remove('hidden');
+      hint.innerHTML = 'Belum punya akun Cloud AbsensiKu? Klik <strong>Daftar Akun Baru</strong> di laptop (data karyawan di laptop akan otomatis terunggah), lalu klik <strong>Masuk</strong> dengan email &amp; password yang sama di HP.';
+    }
+  }
+
+  function showCloudConflictModal({ localEmployees, localAttendance, cloudEmployees, cloudAttendance }) {
+    return new Promise((resolve) => {
+      const modal = $('#cloud-conflict-modal');
+      $('#cloud-conflict-desc').innerHTML =
+        `Ditemukan data di perangkat ini (<strong>${localEmployees} karyawan</strong>, <strong>${localAttendance} absen</strong>) ` +
+        `dan juga data di Cloud (<strong>${cloudEmployees} karyawan</strong>, <strong>${cloudAttendance} absen</strong>). ` +
+        `Pilih data mana yang ingin dijadikan acuan:`;
+      modal.classList.remove('hidden');
+
+      const btnCloud = $('#btn-conflict-use-cloud');
+      const btnLocal = $('#btn-conflict-upload-local');
+
+      const done = (choice) => {
+        modal.classList.add('hidden');
+        btnCloud.removeEventListener('click', onCloud);
+        btnLocal.removeEventListener('click', onLocal);
+        resolve(choice);
+      };
+      const onCloud = () => done('use_cloud');
+      const onLocal = () => done('upload_local');
+
+      btnCloud.addEventListener('click', onCloud);
+      btnLocal.addEventListener('click', onLocal);
+    });
+  }
+
+  async function handleRemoteCloudRefresh() {
+    state.orgName = (await AbsensiDB.getMeta('orgName', '')) || DEFAULT_ORG_NAME;
+    updateOrgHeader();
+    await reloadEmployees();
+
+    // Preserve active input form draft if user is currently editing on Input tab
+    const isEditingInput = state.currentTab === 'input' && Boolean($('#entry-employee').value);
+    const prevEmpVal = isEditingInput ? $('#entry-employee').value : '';
+    const prevNote = isEditingInput ? $('#entry-note').value : '';
+    const prevStatus = isEditingInput ? state.entryStatus : null;
+    const prevShift = isEditingInput ? state.entryShift : null;
+
+    await loadDayAttendance(prevEmpVal);
+    if (isEditingInput && $('#entry-employee').value === prevEmpVal) {
+      $('#entry-note').value = prevNote;
+      if (prevStatus) setEntryStatus(prevStatus);
+      if (prevShift) setEntryShift(prevShift);
+    }
+
+    if (state.currentTab === 'karyawan') {
+      renderEmployeesTable();
+    } else if (state.currentTab === 'laporan') {
+      renderReportPreview();
+    } else if (state.currentTab === 'pengaturan') {
+      refreshSettingsInfo();
+    }
+    scheduleAutoBackup();
   }
 
   // ---- PIN Lock Screen ----
@@ -1015,15 +1188,18 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
         $('#btn-save-attendance').focus();
       } else if (action === 'delete') {
-        await AbsensiDB.setAttendance({
+        const delRec = {
           employeeId: empId,
           date: state.selectedDate,
           status: '',
           note: ''
-        });
+        };
+        await AbsensiDB.setAttendance(delRec);
         state.dayAttendance.delete(empId);
         populateEmployeeDropdown('');
         renderAbsensiTable();
+        syncPush(() => window.FirebaseSync.pushAttendance(delRec));
+        scheduleAutoBackup();
         showToast('Catatan kehadiran dihapus.');
       }
     });
@@ -1048,16 +1224,19 @@
       if (!name) return;
 
       if (id) {
-        await AbsensiDB.updateEmployee(Number(id), { name, role });
+        const updated = await AbsensiDB.updateEmployee(Number(id), { name, role });
+        syncPush(() => window.FirebaseSync.pushEmployee(updated));
         showToast('Data karyawan diperbarui.', 'ok');
       } else {
-        await AbsensiDB.addEmployee({ nip: '', name, role });
+        const added = await AbsensiDB.addEmployee({ nip: '', name, role });
+        syncPush(() => window.FirebaseSync.pushEmployee(added));
         showToast(`Karyawan "${name}" ditambahkan.`, 'ok');
       }
 
       $('#emp-modal').classList.add('hidden');
       await reloadEmployees();
       renderEmployeesTable();
+      scheduleAutoBackup();
     });
 
     $('#emp-tbody').addEventListener('click', async (e) => {
@@ -1078,14 +1257,18 @@
           false
         );
         if (!ok) return;
-        await AbsensiDB.updateEmployee(empId, { isActive: false });
+        const updated = await AbsensiDB.updateEmployee(empId, { isActive: false });
+        syncPush(() => window.FirebaseSync.pushEmployee(updated));
         await reloadEmployees();
         renderEmployeesTable();
+        scheduleAutoBackup();
         showToast(`"${emp.name}" dipindahkan ke arsip.`);
       } else if (action === 'restore') {
-        await AbsensiDB.updateEmployee(empId, { isActive: true });
+        const updated = await AbsensiDB.updateEmployee(empId, { isActive: true });
+        syncPush(() => window.FirebaseSync.pushEmployee(updated));
         await reloadEmployees();
         renderEmployeesTable();
+        scheduleAutoBackup();
         showToast(`"${emp.name}" diaktifkan kembali.`, 'ok');
       } else if (action === 'delete') {
         const ok = await showConfirm(
@@ -1095,9 +1278,13 @@
           true
         );
         if (!ok) return;
+        const allAtt = await AbsensiDB.getAllAttendance();
+        const empAttKeys = allAtt.filter((a) => Number(a.employeeId) === empId).map((a) => a.key);
         await AbsensiDB.deleteEmployeePermanent(empId);
+        syncPush(() => window.FirebaseSync.deleteEmployeeAndAttendance(empId, empAttKeys));
         await reloadEmployees();
         renderEmployeesTable();
+        scheduleAutoBackup();
         showToast(`"${emp.name}" dihapus permanen.`);
       }
     });
@@ -1130,12 +1317,16 @@
         showToast('Tidak ada data karyawan yang valid untuk diimpor.', 'error');
         return;
       }
+      const addedList = [];
       for (const item of parsed) {
-        await AbsensiDB.addEmployee(item);
+        const added = await AbsensiDB.addEmployee(item);
+        addedList.push(added);
       }
+      syncPush(() => window.FirebaseSync.pushEmployeesBulk(addedList));
       $('#import-modal').classList.add('hidden');
       await reloadEmployees();
       renderEmployeesTable();
+      scheduleAutoBackup();
       showToast(`${parsed.length} karyawan berhasil diimpor.`, 'ok');
     });
 
@@ -1188,11 +1379,116 @@
 
     $('#btn-download-xlsx').addEventListener('click', handleDownloadExcel);
 
-    // Tab 4: Backup & Restore
+    // Tab 4: Cloud Sync & Backup / Restore
+    $('#cloud-status-badge').addEventListener('click', () => {
+      switchTab('pengaturan');
+      const card = $('#cloud-sync-card');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    $$('[data-cloud-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setCloudAuthMode(btn.dataset.cloudMode));
+    });
+
+    $('#cloud-auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('#cloud-email').value.trim();
+      const password = $('#cloud-password').value;
+      const errEl = $('#cloud-auth-error');
+      const submitBtn = $('#btn-cloud-auth-submit');
+
+      errEl.classList.add('hidden');
+      if (!email || password.length < 6) {
+        errEl.textContent = 'Masukkan email yang valid dan password minimal 6 karakter.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const prevText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memproses...';
+
+      try {
+        if (state.cloudAuthMode === 'register') {
+          await window.FirebaseSync.signUp(email, password);
+          showToast('Akun Cloud berhasil dibuat! Menyinkronkan data...', 'ok');
+        } else {
+          await window.FirebaseSync.signIn(email, password);
+          showToast('Berhasil masuk ke Cloud!', 'ok');
+        }
+        $('#cloud-password').value = '';
+      } catch (err) {
+        errEl.textContent = err.message || 'Gagal masuk ke Cloud.';
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText;
+      }
+    });
+
+    $('#btn-cloud-reset-pw').addEventListener('click', async () => {
+      const email = $('#cloud-email').value.trim();
+      const errEl = $('#cloud-auth-error');
+      if (!email) {
+        errEl.textContent = 'Masukkan alamat email akun Anda terlebih dahulu untuk reset password.';
+        errEl.classList.remove('hidden');
+        $('#cloud-email').focus();
+        return;
+      }
+      errEl.classList.add('hidden');
+      try {
+        await window.FirebaseSync.resetPassword(email);
+        showToast(`Link reset password dikirim ke ${email}.`, 'ok');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    $('#btn-cloud-sync-now').addEventListener('click', async () => {
+      const btn = $('#btn-cloud-sync-now');
+      btn.disabled = true;
+      btn.textContent = 'Menyinkronkan...';
+      try {
+        await window.FirebaseSync.forceSyncNow();
+        showToast('Data berhasil disinkronkan dengan Cloud!', 'ok');
+      } catch (err) {
+        showToast('Gagal sinkron: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sinkronkan Sekarang';
+      }
+    });
+
+    $('#btn-cloud-signout').addEventListener('click', async () => {
+      const ok = await showConfirm(
+        'Keluar dari Akun Cloud?',
+        'Data lokal di perangkat ini tetap tersimpan, tetapi perubahan baru tidak lagi tersinkron otomatis ke HP/laptop lain sampai Anda masuk lagi.',
+        'Ya, Keluar',
+        false
+      );
+      if (!ok) return;
+      await window.FirebaseSync.signOut();
+      showToast('Berhasil keluar dari akun Cloud.');
+    });
+
     $('#btn-download-backup').addEventListener('click', handleDownloadBackupJson);
     $('#btn-link-backup-file').addEventListener('click', handleLinkLocalBackupFile);
     $('#btn-quick-save-linked').addEventListener('click', handleQuickSaveLinkedFile);
     $('#btn-unlink-backup-file').addEventListener('click', handleUnlinkLocalBackupFile);
+
+    const autoBackupToggle = $('#auto-backup-toggle');
+    if (autoBackupToggle) {
+      autoBackupToggle.addEventListener('change', async (e) => {
+        state.autoBackupEnabled = Boolean(e.target.checked);
+        await AbsensiDB.setMeta('autoBackupEnabled', state.autoBackupEnabled);
+        showToast(
+          state.autoBackupEnabled
+            ? 'Auto-Backup otomatis ke file tertaut diaktifkan.'
+            : 'Auto-Backup otomatis dimatikan.'
+        );
+      });
+    }
 
     $('#restore-file-input').addEventListener('change', async (e) => {
       const file = e.target.files[0];
@@ -1249,6 +1545,8 @@
         await reloadEmployees();
         await loadDayAttendance();
         await refreshSettingsInfo();
+        syncPush(() => window.FirebaseSync.pushFullRestore(mode));
+        scheduleAutoBackup();
         showToast(
           `Restore berhasil (${res.employeesCount} karyawan, ${res.attendanceCount} absen).`,
           'ok'
@@ -1264,6 +1562,8 @@
       state.orgName = $('#org-name-input').value.trim() || DEFAULT_ORG_NAME;
       await AbsensiDB.setMeta('orgName', state.orgName);
       updateOrgHeader();
+      syncPush(() => window.FirebaseSync.pushOrgName(state.orgName));
+      scheduleAutoBackup();
       showToast('Sukses disimpan', 'ok');
     });
 
@@ -1360,7 +1660,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch((err) => {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((err) => {
           console.warn('Service Worker gagal terdaftar:', err);
         });
       });
@@ -1370,17 +1670,19 @@
   // ---- Bootstrap ----
   async function init() {
     await AbsensiDB.open();
-    const [orgName, pinHash, lastBackupAt, linkedHandle] = await Promise.all([
+    const [orgName, pinHash, lastBackupAt, linkedHandle, autoBackupEnabled] = await Promise.all([
       AbsensiDB.getMeta('orgName', ''),
       AbsensiDB.getMeta('pinHash', null),
       AbsensiDB.getMeta('lastBackupAt', null),
-      AbsensiDB.getMeta('backupFileHandle', null)
+      AbsensiDB.getMeta('backupFileHandle', null),
+      AbsensiDB.getMeta('autoBackupEnabled', true)
     ]);
 
     state.orgName = orgName || DEFAULT_ORG_NAME;
     state.pinHash = pinHash || null;
     state.lastBackupAt = lastBackupAt || null;
     state.linkedFileHandle = linkedHandle || null;
+    state.autoBackupEnabled = autoBackupEnabled !== false;
 
     updateOrgHeader();
     updateNetworkBadge();
@@ -1394,6 +1696,17 @@
 
     if (state.pinHash) {
       lockApp();
+    }
+
+    // Initialize Firebase Real-time Sync in the background (non-blocking for offline startup)
+    if (window.FirebaseSync) {
+      window.FirebaseSync.init({
+        onAuthChange: (user) => updateCloudAuthView(user),
+        onStatusChange: (status, detail) => updateCloudStatusUI(status, detail),
+        onRemoteData: () => handleRemoteCloudRefresh(),
+        onConflictPrompt: (counts) => showCloudConflictModal(counts),
+        onToast: (msg, type) => showToast(msg, type)
+      });
     }
   }
 

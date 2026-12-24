@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0f766e">
   <meta name="description" content="Absensi karyawan manual 100% offline dengan ekspor Excel (.xlsx) hingga 31 hari dan backup lokal.">
   <title>AbsensiKu — SPBU 34.154.15 CIPUTAT</title>
-  <link rel="manifest" href="./manifest.json?v=8">
+  <link rel="manifest" href="./manifest.json?v=9">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
   <!-- Lock Screen Overlay (Only shown when local PIN is enabled) -->
@@ -52,6 +52,9 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="cloud-status-badge" class="pill pill-warn cloud-pill" type="button" title="Kelola Sinkronisasi Cloud Laptop &amp; HP">
+          Cloud: Belum Taut
+        </button>
         <span id="backup-reminder-badge" class="pill pill-warn hidden" title="Disarankan melakukan backup lokal">
           Belum backup
         </span>
@@ -363,11 +366,66 @@
 
       <!-- ==================== TAB 4: BACKUP & PENGATURAN ==================== -->
       <section id="tab-pengaturan" class="tab-panel" role="tabpanel">
+        <!-- Cloud Sync Card (Laptop <-> HP Real-Time via Firebase) -->
+        <div class="card cloud-sync-card" id="cloud-sync-card">
+          <div class="sub-box-head">
+            <div>
+              <h2>Sinkronisasi Cloud (Laptop &harr; HP)</h2>
+              <p class="muted small">Masuk dengan akun yang sama di laptop dan HP agar data karyawan &amp; absensi selalu tersinkron otomatis (tetap bisa dipakai offline).</p>
+            </div>
+            <span id="cloud-card-badge" class="pill pill-warn">Belum Terhubung</span>
+          </div>
+
+          <!-- Logged Out View -->
+          <div id="cloud-logged-out-view" class="cloud-auth-wrap">
+            <div class="segmented" role="group" aria-label="Mode Akun Cloud">
+              <button class="seg-btn active" data-cloud-mode="login" type="button">Masuk (Login)</button>
+              <button class="seg-btn" data-cloud-mode="register" type="button">Daftar Akun Baru</button>
+            </div>
+
+            <form id="cloud-auth-form" class="cloud-auth-form">
+              <div class="cloud-auth-fields">
+                <div class="field">
+                  <label for="cloud-email">Email Akun Cloud</label>
+                  <input type="email" id="cloud-email" placeholder="Contoh: irsadfaqih456@gmail.com" autocomplete="email" required>
+                </div>
+                <div class="field">
+                  <label for="cloud-password">Password (min. 6 karakter)</label>
+                  <input type="password" id="cloud-password" placeholder="Masukkan password" minlength="6" autocomplete="current-password" required>
+                </div>
+              </div>
+              <p id="cloud-auth-error" class="error-text hidden"></p>
+              <div class="btn-row">
+                <button type="submit" id="btn-cloud-auth-submit" class="btn btn-primary">Masuk &amp; Sinkronkan</button>
+                <button type="button" id="btn-cloud-reset-pw" class="btn btn-ghost btn-sm">Lupa Password?</button>
+              </div>
+            </form>
+            <p class="muted small" id="cloud-mode-hint">
+              Belum punya akun Cloud AbsensiKu? Klik <strong>Daftar Akun Baru</strong> di laptop (data karyawan di laptop akan otomatis terunggah), lalu klik <strong>Masuk</strong> dengan email &amp; password yang sama di HP.
+            </p>
+          </div>
+
+          <!-- Logged In View -->
+          <div id="cloud-logged-in-view" class="cloud-connected-wrap hidden">
+            <div class="cloud-account-box">
+              <div>
+                <span class="muted small">Tertaut ke Akun Cloud</span>
+                <strong id="cloud-user-email">-</strong>
+                <p class="muted small" id="cloud-sync-detail">Data karyawan &amp; absensi tersinkron otomatis secara real-time antara laptop dan HP.</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-cloud-sync-now" class="btn btn-outline btn-sm">Sinkronkan Sekarang</button>
+                <button type="button" id="btn-cloud-signout" class="btn btn-danger-outline btn-sm">Keluar Akun</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="settings-grid">
           <!-- Backup & Restore Card -->
           <div class="card">
             <h2>Backup &amp; Restore Lokal Komputer</h2>
-            <p class="muted">Data tersimpan di browser laptop ini (<code>IndexedDB</code>). Lakukan backup rutin ke file <code>.json</code> di komputer agar data tetap aman meski cache browser dibersihkan atau pindah laptop.</p>
+            <p class="muted">Selain tersinkron di Cloud, data juga tersimpan lokal di browser (<code>IndexedDB</code>). Anda bisa menautkan folder lokal seperti <code>D:\absensi 415</code> untuk backup file <code>.json</code> otomatis.</p>
 
             <div class="storage-summary">
               <div><span class="muted small">Karyawan Aktif</span><strong id="info-emp-active">0</strong></div>
@@ -389,7 +447,11 @@
                 <strong>Tautkan File Backup Permanen (Chrome / Edge Desktop)</strong>
                 <span id="fs-linked-badge" class="pill pill-muted">Belum ditautkan</span>
               </div>
-              <p class="muted small">Pilih 1 lokasi file <code>.json</code> di folder laptop Anda (mis. <code>D:\Backup_Absensi\backup.json</code>) agar klik simpan langsung memperbarui file itu tanpa menumpuk di folder Downloads.</p>
+              <p class="muted small">Pilih 1 file <code>.json</code> di folder laptop Anda (mis. <code>D:\absensi 415\backup-absensi-lokal.json</code>) agar data selalu terbackup di file yang sama tanpa menumpuk di folder Downloads.</p>
+              <label class="checkbox-label">
+                <input type="checkbox" id="auto-backup-toggle" checked>
+                <span><strong>Auto-Backup otomatis</strong> ke file tertaut setiap ada perubahan data</span>
+              </label>
               <div class="btn-row">
                 <button id="btn-link-backup-file" class="btn btn-outline btn-sm" type="button">Pilih / Tautkan File Lokal</button>
                 <button id="btn-quick-save-linked" class="btn btn-primary btn-sm hidden" type="button">Simpan Cepat ke File Tertaut</button>
@@ -465,7 +527,7 @@
                 <button id="btn-install-settings" class="btn btn-primary btn-sm hidden" type="button">Install ke Laptop Sekarang</button>
               </div>
               <div class="privacy-note">
-                <strong>Privasi 100% Terjaga:</strong> Seluruh daftar karyawan dan log absensi hanya tersimpan secara lokal di laptop Anda. Tidak ada data karyawan yang pernah dikirim ke GitHub atau server mana pun.
+                <strong>Privasi &amp; Keamanan Terjaga:</strong> Data lokal tersimpan di perangkat Anda. Saat Anda masuk ke <strong>Sinkronisasi Cloud</strong>, data hanya tersimpan di ruang privat akun Firebase Anda sendiri dan tidak dapat diakses pengguna lain.
               </div>
             </div>
           </div>
@@ -594,11 +656,28 @@
     </div>
   </div>
 
+  <!-- Modal: Cloud First-Time Sync Conflict -->
+  <div id="cloud-conflict-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloud-conflict-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="cloud-conflict-title">Pilih Sumber Data Utama</h3>
+      </div>
+      <div class="modal-body">
+        <p id="cloud-conflict-desc" class="muted"></p>
+        <div class="btn-row" style="flex-direction: column; align-items: stretch;">
+          <button type="button" id="btn-conflict-use-cloud" class="btn btn-primary">Gunakan Data Cloud (Timpa Lokal Perangkat Ini)</button>
+          <button type="button" id="btn-conflict-upload-local" class="btn btn-outline">Unggah Data Perangkat Ini untuk Gantikan Cloud</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="./db.js?v=8"></script>
-  <script src="./xlsx-builder.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./db.js?v=9"></script>
+  <script src="./firebase-sync.js?v=9"></script>
+  <script src="./xlsx-builder.js?v=9"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
